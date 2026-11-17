@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Croc Nearby Desktop</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#14b8a6; --danger:#ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; height: 100vh; }
+    nav { width: 230px; background: #020617; padding: 16px; display: flex; flex-direction: column; gap: 8px; border-right: 1px solid #334155; }
+    nav h2 { margin: 0 0 12px; font-size: 18px; color: var(--accent); }
+    nav button { background: transparent; color: var(--text); border: none; text-align: left; padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    nav button.active, nav button:hover { background: var(--card); color: var(--accent); }
+    main { flex: 1; padding: 24px; overflow-y: auto; }
+    .card { background: var(--card); border-radius: 12px; padding: 18px; margin-bottom: 16px; border: 1px solid #334155; }
+    input, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: var(--text); margin-top: 6px; margin-bottom: 12px; }
+    button.primary { background: var(--accent); color: #020617; font-weight: 600; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+    button.success { background: #22c55e; color: #052e16; font-weight: 600; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
+    button.secondary { background: #334155; color: var(--text); font-weight: 500; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+    button.danger { background: var(--danger); color: white; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+    .row { display: flex; gap: 12px; align-items: center; }
+    .badge { background: #0d9488; color: white; padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+    progress { width: 100%; height: 12px; }
+    canvas { background: white; padding: 8px; border-radius: 8px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <h2>Croc Nearby</h2>
+    <button id="tab-nearby" class="active" onclick="showTab('nearby')">1. Thiết bị gần (Nearby)</button>
+    <button id="tab-code" onclick="showTab('code')">2. Gửi/Nhận mã croc</button>
+    <div style="margin-top:auto;font-size:12px;color:var(--muted);">
+      <span class="badge">Core sẵn sàng</span>
+    </div>
+  </nav>
+  <main>
+    <div id="view-nearby">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+          <div>
+            <h3 style="margin:0;">Chia sẻ thiết bị gần (UDP LAN + BLE)</h3>
+            <small style="color:var(--muted);">Policy: LAN trực tiếp (3s) → croc relay → Bluetooth Classic</small>
+          </div>
+          <div class="row">
+            <button class="primary" onclick="toggleDiscovery()" id="btn-disc">Bật tìm kiếm</button>
+          </div>
+        </div>
+        <label>Tên hiển thị:</label>
+        <input id="disc-name" value="Thiết bị Windows của tôi" onchange="saveUserSettings()" />
+
+        <div class="row" style="justify-content: space-between; flex-wrap: wrap;">
+          <label>Thư mục lưu tệp nhận được (Nearby & Mã croc):</label>
+          <div class="row">
+            <button class="secondary" onclick="chooseSaveDir()">📁 Đổi nơi lưu...</button>
+            <button class="secondary" onclick="saveUserSettings()">💾 Lưu đường dẫn</button>
+            <button class="secondary" onclick="openCurrentSaveDir()">📂 Mở thư mục</button>
+          </div>
+        </div>
+        <input id="save-dir" placeholder="Đang tải thư mục lưu mặc định..." onchange="saveUserSettings()" />
+
+        <div class="row" style="justify-content: space-between; flex-wrap: wrap;">
+          <label>Đường dẫn tệp/thư mục cần gửi:</label>
+          <div class="row">
+            <button class="secondary" onclick="pickNativeFiles('nearby-paths')">📂 Chọn tệp từ máy...</button>
+            <button class="secondary" onclick="pickNativeFolder('nearby-paths')">📁 Chọn thư mục...</button>
+            <button class="secondary" onclick="fillDemoFile('nearby-paths')">+ Tệp mẫu</button>
+          </div>
+        </div>
+        <input id="nearby-paths" placeholder="Bấm '📂 Chọn tệp từ máy...' hoặc dán đường dẫn (hỗ trợ cả dấu ngoặc kép)..." />
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0;">Thiết bị xung quanh</h4>
+        <div id="peers-list" style="color:var(--muted);">Bấm "Bật tìm kiếm" ở trên để quét thiết bị qua UDP broadcast (cổng 43127).</div>
+      </div>
+    </div>
+
+    <div id="view-code" style="display:none;">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; flex-wrap: wrap;">
+          <h3 style="margin-top:0;">Gửi bằng mã croc</h3>
+          <div class="row">
+            <button class="secondary" onclick="pickNativeFiles('send-paths')">📂 Chọn tệp từ máy...</button>
+            <button class="secondary" onclick="pickNativeFolder('send-paths')">📁 Chọn thư mục...</button>
+            <button class="secondary" onclick="fillDemoFile('send-paths')">+ Tệp mẫu</button>
+          </div>
+        </div>
+        <label>Đường dẫn tệp/thư mục (để trống nếu gửi văn bản):</label>
+        <input id="send-paths" placeholder="Bấm '📂 Chọn tệp từ máy...' hoặc để trống để gửi văn bản bên dưới..." />
+        <label>Hoặc văn bản cần gửi (tối đa 1 MiB):</label>
+        <textarea id="send-text" rows="2" placeholder="Nhập nội dung văn bản...">Xin chào từ Croc Nearby!</textarea>
+        <label>Mã nhận tùy chọn (để trống tự sinh CSPRNG):</label>
+        <input id="send-code" placeholder="Để trống để tự tạo mã ngẫu nhiên" />
+        <button class="primary" onclick="sendByCode()">Bắt đầu gửi</button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Nhận bằng mã croc</h3>
+        <label>Mã nhận:</label>
+        <input id="recv-code" placeholder="Nhập hoặc dán mã nhận" />
+        <div class="row" style="justify-content: space-between; flex-wrap: wrap;">
+          <label>Thư mục lưu tệp nhận được:</label>
+          <div class="row">
+            <button class="secondary" onclick="chooseSaveDir()">📁 Đổi nơi lưu...</button>
+            <button class="secondary" onclick="openCurrentSaveDir()">📂 Mở thư mục</button>
+          </div>
+        </div>
+        <input id="recv-dir" placeholder="Thư mục lưu tệp nhận về..." onchange="syncSaveDirFromRecv()" />
+        <button class="primary" onclick="receiveByCode()">Nhận ngay</button>
+      </div>
+    </div>
+
+    <div class="card" id="status-card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Trạng thái phiên truyền</strong>
+        <span class="badge" id="st-state">Sẵn sàng</span>
+      </div>
+      <div class="row" style="margin:8px 0;">
+        <span id="st-code" style="font-family:monospace;font-size:18px;font-weight:bold;color:var(--accent);"></span>
+        <button class="secondary" id="btn-use-code" style="display:none;" onclick="copyCodeToReceive()">Dùng mã này để thử Nhận</button>
+      </div>
+      <canvas id="qr-canvas" width="160" height="160" style="display:none;"></canvas>
+      <progress id="st-prog" value="0" max="100"></progress>
+      <div id="st-detail" style="color:var(--muted);font-size:13px;margin-top:6px;">Chưa có tác vụ nào đang chạy.</div>
+      <div class="row" style="margin-top:10px;">
+        <button class="danger" id="btn-cancel" style="display:none;" onclick="cancelTransfer()">Hủy tác vụ</button>
+        <button class="secondary" id="btn-open-dir" style="display:none;" onclick="openSavedFolder()">📂 Mở thư mục lưu</button>
+        <button class="success" id="btn-done" style="display:none;" onclick="resetStatusCard()">✓ Hoàn tất</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let discRunning = false;
+    let lastCode = '';
+    let lastSavedDir = '';
+
+    function showTab(t) {
+      document.getElementById('view-nearby').style.display = t === 'nearby' ? 'block' : 'none';
+      document.getElementById('view-code').style.display = t === 'code' ? 'block' : 'none';
+      document.getElementById('tab-nearby').classList.toggle('active', t === 'nearby');
+      document.getElementById('tab-code').classList.toggle('active', t === 'code');
+    }
+
+    async function pickNativeFiles(inputId) {
+      const res = await fetch('/api/pick-files', {method:'POST'});
+      const data = await res.json();
+      if (data.paths && data.paths.length > 0) {
+        document.getElementById(inputId).value = data.paths.join('; ');
+      }
+    }
+
+    async function pickNativeFolder(inputId) {
+      const res = await fetch('/api/pick-folder', {method:'POST'});
+      const data = await res.json();
+      if (data.path) {
+        document.getElementById(inputId).value = data.path;
+      }
+    }
+
+    async function openSavedFolder() {
+      const target = lastSavedDir || document.getElementById('save-dir').value.trim();
+      await fetch('/api/open-folder', {method:'POST', body:JSON.stringify({path: target})});
+    }
+
+    async function openCurrentSaveDir() {
+      const target = document.getElementById('save-dir').value.trim();
+      await fetch('/api/open-folder', {method:'POST', body:JSON.stringify({path: target})});
+    }
+
+    async function loadUserSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        const cfg = await res.json();
+        if (cfg.display_name) {
+          document.getElementById('disc-name').value = cfg.display_name;
+        }
+        if (cfg.save_dir) {
+          document.getElementById('save-dir').value = cfg.save_dir;
+          document.getElementById('recv-dir').value = cfg.save_dir;
+        }
+      } catch (_) {}
+    }
+
+    async function saveUserSettings() {
+      const displayName = document.getElementById('disc-name').value.trim();
+      const saveDir = document.getElementById('save-dir').value.trim();
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        body: JSON.stringify({display_name: displayName, save_dir: saveDir})
+      });
+      const data = await res.json();
+      if (data.save_dir) {
+        document.getElementById('save-dir').value = data.save_dir;
+        document.getElementById('recv-dir').value = data.save_dir;
+        document.getElementById('st-detail').textContent = 'Đã cập nhật nơi lưu tệp: ' + data.save_dir;
+      }
+    }
+
+    async function syncSaveDirFromRecv() {
+      document.getElementById('save-dir').value = document.getElementById('recv-dir').value;
+      await saveUserSettings();
+    }
+
+    async function chooseSaveDir() {
+      const res = await fetch('/api/pick-folder', {method:'POST'});
+      const data = await res.json();
+      if (data.path) {
+        document.getElementById('save-dir').value = data.path;
+        document.getElementById('recv-dir').value = data.path;
+        await saveUserSettings();
+      }
+    }
+
+    loadUserSettings();
+
+    async function fillDemoFile(inputId) {
+      const res = await fetch('/api/create-demo-file', {method:'POST'});
+      const data = await res.json();
+      if (data.path) {
+        document.getElementById(inputId).value = data.path;
+      }
+    }
+
+    function copyCodeToReceive() {
+      if (!lastCode) return;
+      document.getElementById('recv-code').value = lastCode;
+      showTab('code');
+    }
+
+    async function toggleDiscovery() {
+      if (!discRunning) {
+        const name = document.getElementById('disc-name').value;
+        await fetch('/api/discovery/start', {method:'POST', body:JSON.stringify({display_name:name})});
+        discRunning = true;
+        document.getElementById('btn-disc').textContent = 'Tắt tìm kiếm';
+        refreshPeers();
+      } else {
+        await fetch('/api/discovery/stop', {method:'POST'});
+        discRunning = false;
+        document.getElementById('btn-disc').textContent = 'Bật tìm kiếm';
+        document.getElementById('peers-list').textContent = 'Đã tắt tìm kiếm.';
+      }
+    }
+
+    async function refreshPeers() {
+      if (!discRunning) return;
+      const res = await fetch('/api/discovery/peers');
+      const peers = await res.json();
+      const el = document.getElementById('peers-list');
+      if (!peers || peers.length === 0) {
+        el.textContent = 'Đang quét UDP broadcast (cổng 43127)...';
+        return;
+      }
+      el.innerHTML = peers.map(p => `
+        <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid #334155;">
+          <div>
+            <strong>${p.display_name || 'Thiết bị'}</strong>
+            <div style="font-size:12px;color:var(--muted);">Đã xác minh • Nguồn: ${(p.sources||[]).join(', ').toUpperCase()} • ${p.lan_addr || ''}</div>
+          </div>
+          <button class="primary" onclick='sendToPeer(${JSON.stringify(p)})'>Gửi tới thiết bị này</button>
+        </div>
+      `).join('');
+    }
+
+    async function sendToPeer(peer) {
+      let raw = document.getElementById('nearby-paths').value.trim();
+      if (!raw) {
+        await fillDemoFile('nearby-paths');
+        raw = document.getElementById('nearby-paths').value.trim();
+      }
+      const paths = raw.split(';').map(s=>s.trim()).filter(Boolean);
+      await fetch('/api/nearby/send', {method:'POST', body:JSON.stringify({peer_id:peer.peer_id, lan_addr:peer.lan_addr, paths})});
+    }
+
+    async function sendByCode() {
+      const paths = document.getElementById('send-paths').value.split(';').map(s=>s.trim()).filter(Boolean);
+      const text = document.getElementById('send-text').value;
+      const code = document.getElementById('send-code').value.trim();
+      await fetch('/api/send-code', {
+        method:'POST',
+        body:JSON.stringify({paths, text_content:text, sending_text: Boolean(text && paths.length===0), code_phrase:code})
+      });
+    }
+
+    async function receiveByCode() {
+      const code = document.getElementById('recv-code').value.trim();
+      const dir = document.getElementById('recv-dir').value.trim();
+      await fetch('/api/receive-code', {method:'POST', body:JSON.stringify({code_phrase:code, output_dir:dir})});
+    }
+
+    async function cancelTransfer() {
+      await fetch('/api/cancel', {method:'POST'});
+      resetStatusCard();
+    }
+
+    function setActionButtons(mode) {
+      const btnCancel = document.getElementById('btn-cancel');
+      const btnDone = document.getElementById('btn-done');
+      const btnOpen = document.getElementById('btn-open-dir');
+      if (mode === 'running') {
+        btnCancel.style.display = 'inline-block';
+        btnDone.style.display = 'none';
+        btnOpen.style.display = 'none';
+      } else if (mode === 'done') {
+        btnCancel.style.display = 'none';
+        btnDone.style.display = 'inline-block';
+        btnOpen.style.display = 'inline-block';
+      } else {
+        btnCancel.style.display = 'none';
+        btnDone.style.display = 'none';
+        btnOpen.style.display = 'none';
+      }
+    }
+
+    function resetStatusCard() {
+      lastCode = '';
+      lastSavedDir = '';
+      document.getElementById('st-state').textContent = 'Sẵn sàng';
+      document.getElementById('st-code').textContent = '';
+      document.getElementById('btn-use-code').style.display = 'none';
+      document.getElementById('qr-canvas').style.display = 'none';
+      document.getElementById('st-prog').value = 0;
+      document.getElementById('st-detail').textContent = 'Chưa có tác vụ nào đang chạy.';
+      setActionButtons('idle');
+    }
+
+    async function drawQR(code) {
+      const res = await fetch('/api/qr?code=' + encodeURIComponent(code));
+      const qr = await res.json();
+      if (!qr || !qr.size) return;
+      const canvas = document.getElementById('qr-canvas');
+      canvas.style.display = 'block';
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const cell = canvas.width / qr.size;
+      ctx.fillStyle = '#000';
+      for (let y = 0; y < qr.size; y++) {
+        for (let x = 0; x < qr.size; x++) {
+          if (qr.modules[y * qr.size + x] === '1') {
+            ctx.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+    }
+
+    setInterval(async () => {
+      if (discRunning) refreshPeers();
+      const res = await fetch('/api/events');
+      const evs = await res.json();
+      for (const ev of (evs || [])) {
+        if (ev.type === 'transfer.code_ready' && ev.payload?.code_phrase) {
+          lastCode = ev.payload.code_phrase;
+          document.getElementById('st-code').textContent = 'Mã nhận: ' + lastCode;
+          document.getElementById('btn-use-code').style.display = 'inline-block';
+          setActionButtons('running');
+          drawQR(lastCode);
+        } else if (ev.type === 'transfer.state') {
+          document.getElementById('st-state').textContent = ev.payload?.state || '';
+          setActionButtons('running');
+        } else if (ev.type === 'transfer.status' && ev.payload?.notice) {
+          document.getElementById('st-detail').textContent = ev.payload.notice;
+          setActionButtons('running');
+        } else if (ev.type === 'transfer.progress' && ev.payload) {
+          const p = ev.payload;
+          document.getElementById('st-state').textContent = p.phase === 'transferring' ? 'Đang truyền' : 'Đang chờ người nhận';
+          if (p.bytes_total > 0) {
+            document.getElementById('st-prog').value = Math.round((p.bytes_transferred / p.bytes_total) * 100);
+          }
+          document.getElementById('st-detail').textContent =
+            `${p.bytes_transferred || 0} / ${p.bytes_total || 0} B • Route: ${p.route || ''}`;
+          setActionButtons('running');
+        } else if (ev.type === 'transfer.completed') {
+          document.getElementById('st-state').textContent = 'Hoàn tất';
+          document.getElementById('st-prog').value = 100;
+          lastSavedDir = ev.payload?.destination_dir || '';
+          setActionButtons('done');
+          if (ev.payload?.text_content) {
+            document.getElementById('st-detail').textContent = 'Đã nhận văn bản: "' + ev.payload.text_content + '"';
+          } else {
+            const filesList = (ev.payload?.received_files || []).join(', ');
+            document.getElementById('st-detail').textContent =
+              `Hoàn tất (${ev.payload?.files_count || 1} tệp, ${ev.payload?.bytes_total || 0} B) qua ${ev.payload?.route || ''}${filesList ? ' • Đã lưu: ' + filesList : ''}`;
+          }
+        } else if (ev.type === 'transfer.failed' || ev.type === 'transfer.cancelled') {
+          document.getElementById('st-state').textContent = ev.type === 'transfer.cancelled' ? 'Đã hủy' : 'Thất bại';
+          document.getElementById('st-detail').textContent = ev.error?.message || '';
+          setActionButtons('done');
+        }
+      }
+    }, 400);
+  </script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+Nearby LAN stream payload verified by SHA-256
