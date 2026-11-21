@@ -1,0 +1,4 @@
+<resources>
+    <string name="croc_control_label">Điều khiển Croc</string>
+    <string name="croc_control_description">Cho phép thiết bị đã ghép đôi thao tác chuột, cảm ứng và bàn phím chỉ khi bạn bật Cho phép điều khiển trong phiên chia sẻ màn hình. Tắt chia sẻ hoặc thu hồi quyền sẽ dừng điều khiển.</string>
+</resources>
