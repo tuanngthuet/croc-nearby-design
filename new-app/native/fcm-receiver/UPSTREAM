@@ -1,0 +1,3 @@
+https://github.com/cpz/firebase_recv
+Commit: d067719987d65b56555813a9a7d7a36297c84dae
+Local fix: accept padded or quoted Web Push crypto-key/encryption base64url parameters from FCM.

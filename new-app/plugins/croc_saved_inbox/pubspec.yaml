@@ -1,0 +1,16 @@
+name: croc_saved_inbox
+description: Android service handoff for Croc Flutter background messages.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.5.0
+  flutter: '>=3.3.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.tuanngthuet.croc.inbox
+        pluginClass: CrocSavedInboxPlugin
