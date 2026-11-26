@@ -1,0 +1,21 @@
+[Unit]
+Description=Croc Wi-Fi Direct device name setup
+
+[Service]
+Type=dbus
+BusName=io.github.tuanngthuet.Croc.P2PName
+ExecStart=/usr/libexec/croc-p2p-name
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077

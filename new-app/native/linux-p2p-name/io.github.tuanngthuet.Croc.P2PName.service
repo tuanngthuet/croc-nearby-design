@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=io.github.tuanngthuet.Croc.P2PName
+Exec=/usr/libexec/croc-p2p-name
+User=root
+SystemdService=croc-p2p-name.service
