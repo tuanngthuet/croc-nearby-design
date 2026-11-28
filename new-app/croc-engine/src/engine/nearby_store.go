@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -54,7 +55,7 @@ func OpenWithNearbyStore(directory string, keyring IdentityKeyring) (*Engine, er
 	if err != nil {
 		return nil, err
 	}
-	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return nil, errors.New("Nearby storage directory must be private")
 	}
 	store := &nearbyStore{dir: directory, keyring: keyring, peers: make(map[string]string)}
@@ -169,7 +170,7 @@ func readPrivate(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return nil, errors.New("Nearby storage file must be private and regular")
 	}
 	file, err := os.Open(name)

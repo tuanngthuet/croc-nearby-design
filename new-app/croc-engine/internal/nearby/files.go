@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -570,7 +571,7 @@ func (s *Session) receiveFile(ctx context.Context, root *receivefs.Root, stage s
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return errors.New("Nearby partial file must be private")
 	}
 	resume, err := readCheckpoint(root, sidecar, item.Size)

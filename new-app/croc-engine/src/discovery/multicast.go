@@ -71,6 +71,7 @@ type multicastTransport struct {
 	group    *net.UDPAddr
 	provider InterfaceProvider
 	joined   map[int]NetworkInterface
+	platform platformMulticastState
 }
 
 func openMulticast(port int, provider InterfaceProvider) (*multicastTransport, error) {
@@ -87,19 +88,26 @@ func openMulticast(port int, provider InterfaceProvider) (*multicastTransport, e
 	for _, configure := range []func() error{
 		func() error { return packet.SetMulticastTTL(1) },
 		func() error { return packet.SetMulticastLoopback(true) },
-		func() error { return packet.SetControlMessage(ipv4.FlagInterface|ipv4.FlagDst, true) },
 	} {
 		if err := configure(); err != nil {
 			conn.Close()
 			return nil, err
 		}
 	}
+	platformState, err := initPlatformMulticast(conn, packet)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
 	if provider == nil {
 		provider = systemInterfaces
 	}
-	return &multicastTransport{conn: conn, packet: packet, group: &net.UDPAddr{IP: net.ParseIP(MulticastAddress), Port: port}, provider: provider, joined: make(map[int]NetworkInterface)}, nil
+	return &multicastTransport{conn: conn, packet: packet, group: &net.UDPAddr{IP: net.ParseIP(MulticastAddress), Port: port}, provider: provider, joined: make(map[int]NetworkInterface), platform: platformState}, nil
 }
-func (t *multicastTransport) close() { _ = t.conn.Close() }
+func (t *multicastTransport) close() {
+	t.closePlatform()
+	_ = t.conn.Close()
+}
 
 func (t *multicastTransport) refresh() error {
 	interfaces, err := t.provider()
@@ -145,8 +153,7 @@ func (t *multicastTransport) announce(payload []byte) error {
 	}
 	var failures []error
 	for index, iface := range t.joined {
-		_, err := t.packet.WriteTo(payload, &ipv4.ControlMessage{IfIndex: index, Src: net.ParseIP(iface.Address)}, t.group)
-		if err != nil {
+		if err := t.sendOnInterface(index, iface, payload); err != nil {
 			failures = append(failures, fmt.Errorf("multicast send %s: %w", iface.Name, err))
 		}
 	}
@@ -162,26 +169,22 @@ func (t *multicastTransport) run(ctx context.Context, payload func() []byte, obs
 			report(errors.Join(refreshErr, sendErr))
 			next = time.Now().Add(AnnounceBaseInterval)
 		}
-		if err := t.conn.SetReadDeadline(next); err != nil {
-			return err
-		}
-		n, control, src, err := t.packet.ReadFrom(buffer)
+		n, dst, ifIndex, srcIP, timedOut, err := t.readPacket(next, buffer)
 		if err != nil {
-			if e, ok := err.(net.Error); ok && e.Timeout() {
-				continue
-			}
 			return err
 		}
-		if n > MaxAnnouncementBytes || control == nil || !control.Dst.Equal(t.group.IP) {
+		if timedOut {
 			continue
 		}
-		iface, ok := t.joined[control.IfIndex]
+		if n > MaxAnnouncementBytes || dst == nil || !dst.Equal(t.group.IP) {
+			continue
+		}
+		iface, ok := t.joined[ifIndex]
 		if !ok {
 			continue
 		}
-		address, ok := src.(*net.UDPAddr)
-		if ok {
-			observe(address.IP, buffer[:n], iface.Name)
+		if srcIP != nil {
+			observe(srcIP, buffer[:n], iface.Name)
 		}
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"runtime"
 	"strings"
 
 	"github.com/schollz/croc/v11/src/receivefs"
@@ -51,7 +52,7 @@ func ManagePartials(ctx context.Context, directory string, clear bool) (PartialU
 	if err != nil {
 		return usage, err
 	}
-	if !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return usage, errors.New("Nearby checkpoint directory must be private")
 	}
 	lock, err := root.OpenFile(path.Join(checkpointHome, ".lock"), os.O_RDWR|os.O_CREATE, 0o600)

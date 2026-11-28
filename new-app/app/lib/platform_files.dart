@@ -13,7 +13,7 @@ class AppPlatform {
           : []);
       await SystemChrome.setEnabledSystemUIMode(
           enabled ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
-    } else if (Platform.isLinux) {
+    } else if (Platform.isLinux || Platform.isWindows) {
       await nativeChannel.invokeMethod('windowFullscreen', enabled);
     }
   }
@@ -34,7 +34,11 @@ class AppPlatform {
       bytes += length;
     }
     return out.isEmpty
-        ? (Platform.isAndroid ? 'Android' : 'Linux')
+        ? (Platform.isAndroid
+            ? 'Android'
+            : Platform.isWindows
+                ? 'Windows'
+                : 'Linux')
         : out.toString();
   }
 
@@ -55,12 +59,54 @@ class AppPlatform {
       } on Object {
         // The system hostname remains available without systemd-hostnamed.
       }
+    } else if (Platform.isWindows) {
+      try {
+        final nativePaths =
+            await nativeChannel.invokeMapMethod<String, dynamic>('paths');
+        if (nativePaths != null && nativePaths.isNotEmpty) {
+          paths = Map<String, dynamic>.from(nativePaths);
+        }
+      } on Object {
+        // Runner channel may be absent in unit/widget tests.
+      }
+      paths ??= _defaultWindowsPaths();
+      deviceName = boundedDeviceName(
+          paths?['device_name'] as String? ?? Platform.localHostname);
     }
   }
 
-  static String get defaultDestination =>
-      paths?['downloads'] as String? ??
-      '${Platform.environment['HOME'] ?? Directory.current.path}/Downloads';
+  static Map<String, dynamic> _defaultWindowsPaths() {
+    final userProfile = Platform.environment['USERPROFILE'];
+    final appData = Platform.environment['APPDATA'] ?? userProfile;
+    final localAppData = Platform.environment['LOCALAPPDATA'] ?? appData;
+    final home = (userProfile != null && userProfile.isNotEmpty)
+        ? userProfile
+        : Directory.current.path;
+    final config = (appData != null && appData.isNotEmpty) ? appData : home;
+    final cache = (localAppData != null && localAppData.isNotEmpty)
+        ? '$localAppData\\croc-nearby\\cache'
+        : '$home\\croc-nearby-cache';
+    return {
+      'home': home,
+      'config': config,
+      'cache': cache,
+      'downloads': '$home\\Downloads',
+      'device_name': Platform.localHostname,
+    };
+  }
+
+  static String get defaultDestination {
+    final configured = paths?['downloads'] as String?;
+    if (configured != null && configured.isNotEmpty) return configured;
+    if (Platform.isWindows) {
+      final profile = Platform.environment['USERPROFILE'];
+      if (profile != null && profile.isNotEmpty) {
+        return '$profile\\Downloads';
+      }
+      return Directory.current.path;
+    }
+    return '${Platform.environment['HOME'] ?? Directory.current.path}/Downloads';
+  }
 
   static Future<bool> canReceiveInto(String directory) async {
     if (Platform.isAndroid) {
@@ -123,6 +169,17 @@ class AppPlatform {
         throw const FileSystemException(
             'Mở cài đặt hệ thống và bật Bluetooth/Wi-Fi cho Croc.');
       }
+    } else if (Platform.isWindows) {
+      final uri = setting == 'bluetooth'
+          ? 'ms-settings:bluetooth'
+          : 'ms-settings:network-wifi';
+      try {
+        await Process.start('explorer.exe', [uri],
+            mode: ProcessStartMode.detached);
+      } on ProcessException {
+        throw const FileSystemException(
+            'Mở Windows Settings và bật Bluetooth/Wi-Fi cho Croc.');
+      }
     }
   }
 
@@ -135,6 +192,8 @@ class AppPlatform {
         ]);
       } else if (Platform.isAndroid) {
         await nativeChannel.invokeMethod('savedInboxNotification');
+      } else if (Platform.isWindows) {
+        await nativeChannel.invokeMethod('savedInboxNotification', name);
       }
     } on Object {
       /* The in-app inbox remains available without desktop notifications. */
@@ -148,6 +207,10 @@ class AppPlatform {
       } else {
         await nativeChannel.invokeMethod('exportDirectory', directory);
       }
+    } else if (Platform.isWindows) {
+      final normalized = directory.replaceAll('/', '\\');
+      await Process.start('explorer.exe', [normalized],
+          mode: ProcessStartMode.detached);
     } else {
       final result = await Process.run('xdg-open', [directory]);
       if (result.exitCode != 0) {

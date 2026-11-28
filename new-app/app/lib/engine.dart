@@ -37,7 +37,9 @@ class Engine {
     _libraryPath = Platform.environment['CROC_ENGINE_LIBRARY'] ??
         (Platform.isAndroid
             ? 'libcroc_engine.so'
-            : '$executable/lib/libcroc_engine.so');
+            : Platform.isWindows
+                ? '$executable\\croc_engine.dll'
+                : '$executable/lib/libcroc_engine.so');
     final library = DynamicLibrary.open(_libraryPath);
     nativeLibrary = library;
     if (AppPlatform.paths != null) {

@@ -10,11 +10,17 @@ import (
 
 func testLoopback(t *testing.T) NetworkInterface {
 	t.Helper()
-	iface, err := net.InterfaceByName("lo")
+	ifaces, err := net.Interfaces()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NetworkInterface{Index: iface.Index, Name: iface.Name, Address: "127.0.0.1"}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagLoopback != 0 {
+			return NetworkInterface{Index: iface.Index, Name: iface.Name, Address: "127.0.0.1"}
+		}
+	}
+	t.Fatal("loopback interface not found")
+	return NetworkInterface{}
 }
 func unusedPort(t *testing.T) int {
 	t.Helper()

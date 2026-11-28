@@ -8,6 +8,7 @@ import "C"
 import (
 	"encoding/json"
 	"os"
+	"runtime"
 	"unsafe"
 
 	"github.com/schollz/croc/v11/src/croc"
@@ -24,6 +25,13 @@ func CrocEngineConfigurePaths(input *C.char) C.int {
 		if os.MkdirAll(dir, 0700) != nil {
 			return 0
 		}
+	}
+	if runtime.GOOS == "windows" {
+		os.Setenv("USERPROFILE", p.Home)
+		os.Setenv("APPDATA", p.Config)
+		os.Setenv("TEMP", p.Cache)
+		os.Setenv("TMP", p.Cache)
+		return 1
 	}
 	os.Setenv("HOME", p.Home)
 	os.Setenv("XDG_CONFIG_HOME", p.Config)

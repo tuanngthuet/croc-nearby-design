@@ -117,7 +117,7 @@ func Open(dir, name, binding string, k Keyring) (*Store, error) {
 	}
 	for _, name := range []string{"state.enc", "wrapping.key"} {
 		info, err := os.Lstat(filepath.Join(dir, name))
-		if err == nil && (!info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0) {
+		if err == nil && (!info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0)) {
 			return nil, errors.New("saved-device credentials must be private regular files")
 		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
