@@ -495,13 +495,6 @@ class _CrocChatViewState extends State<CrocChatView> {
                   Text(peer['name'] as String,
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 17)),
-                  Text(
-                      (transfers.savedDevices['online_peers'] as List? ?? [])
-                              .contains(peer['device_id'])
-                          ? 'Đang online'
-                          : 'Chưa kết nối',
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xff6d7e90))),
                 ])),
             IconButton(
                 tooltip: 'Tùy chọn hội thoại',

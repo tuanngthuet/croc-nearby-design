@@ -188,19 +188,13 @@ func (e *Engine) SavedDevicesStatus() map[string]any {
 		}
 		return jobs[i]["created_at"].(int64) < jobs[j]["created_at"].(int64)
 	})
-	online := []string{}
-	for _, peer := range peers {
-		if h := e.saved.handshakes[peer.PairID]; h != nil && h.session != nil {
-			online = append(online, peer.ID)
-		}
-	}
 	active := e.saved.active
 	if active != nil {
 		if j := e.saved.jobs[active.RequestID]; j == nil || j.State != "started" {
 			active = nil
 		}
 	}
-	return map[string]any{"available": true, "online_peers": online, "device_id": id.ID, "name": id.Name, "peers": peers, "offers": offers, "jobs": jobs, "active": active, "recovered": recovered, "error": e.saved.lastError, "fcm_configured": e.saved.sender != nil, "fcm_registered": id.Token != "", "last_connected_peer_id": e.saved.lastConnected, "firebase": e.saved.config.Public()}
+	return map[string]any{"available": true, "device_id": id.ID, "name": id.Name, "peers": peers, "offers": offers, "jobs": jobs, "active": active, "recovered": recovered, "error": e.saved.lastError, "fcm_configured": e.saved.sender != nil, "fcm_registered": id.Token != "", "last_connected_peer_id": e.saved.lastConnected, "firebase": e.saved.config.Public()}
 }
 func (e *Engine) configureSavedTransfer(opts *croc.Options, hID string) {
 	s := e.savedStore()
