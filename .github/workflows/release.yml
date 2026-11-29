@@ -197,6 +197,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.44.0'
           channel: 'stable'
           cache: true
 
@@ -228,7 +229,9 @@ jobs:
           EOF
 
       - name: Build Android arm64 Release APK
-        run: CROC_BUILD_MODE=release bash new-app/scripts/build-android.sh
+        run: |
+          (cd new-app/app && flutter pub get)
+          CROC_BUILD_MODE=release bash new-app/scripts/build-android.sh
 
       - name: Collect Android APK
         run: |

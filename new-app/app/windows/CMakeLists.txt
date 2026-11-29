@@ -57,7 +57,7 @@ add_library(croc_ble_winrt SHARED
   "${CMAKE_CURRENT_SOURCE_DIR}/../../native/ble-winrt/croc_ble_winrt.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/../../native/ble-winrt/croc_wfd_winrt.cpp"
 )
-target_compile_features(croc_ble_winrt PRIVATE cxx_std_17)
+target_compile_features(croc_ble_winrt PRIVATE cxx_std_20)
 target_compile_options(croc_ble_winrt PRIVATE /W4 /EHsc)
 target_link_libraries(croc_ble_winrt PRIVATE "windowsapp.lib")
 add_dependencies(${BINARY_NAME} croc_ble_winrt)
