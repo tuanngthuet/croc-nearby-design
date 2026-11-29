@@ -1,7 +1,12 @@
 ; Inno Setup 6 script for Croc Windows x64 Release Installer
 
 #define MyAppName "Croc"
-#define MyAppVersion "1.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0.0"
+#endif
+#ifndef SourceDir
+  #define SourceDir "..\app\build\windows-release-stage\croc-windows-x64"
+#endif
 #define MyAppPublisher "Croc Nearby"
 #define MyAppExeName "croc_nearby_app.exe"
 
@@ -34,7 +39,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\app\build\windows-release-stage\croc-windows-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
