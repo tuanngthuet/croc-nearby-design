@@ -38,8 +38,8 @@ func TestWindowsLiveFCMAndRadioProbes(t *testing.T) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		t.Fatalf("unmarshal firebase-config.json: %v", err)
 	}
-	if cfg.ProjectID == "" || cfg.DesktopAppID == "" || cfg.PrivateKey == "" {
-		t.Fatalf("embedded Firebase config incomplete: project=%q desktop_app=%q", cfg.ProjectID, cfg.DesktopAppID)
+	if cfg.ProjectID == "" || cfg.DesktopAppID == "" || (cfg.PrivateKey == "" && cfg.PushEndpoint == "") {
+		t.Fatalf("embedded Firebase config incomplete: project=%q desktop_app=%q push_endpoint=%q", cfg.ProjectID, cfg.DesktopAppID, cfg.PushEndpoint)
 	}
 
 	dir := filepath.Join(t.TempDir(), "saved-devices")

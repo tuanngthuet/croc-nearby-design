@@ -20,7 +20,13 @@ for line in (root / '.env').read_text().splitlines() if (root / '.env').exists()
 keys = {'project_id':'FIREBASE_PROJECT_ID','sender_id':'FCM_SENDER_ID',
         'api_key':'FCM_API_KEY','android_app_id':'FCM_ANDROID_APP_ID',
         'desktop_app_id':'FCM_DESKTOP_APP_ID','vapid_key':'FCM_VAPID_KEY',
-        'client_email':'FIREBASE_CLIENT_EMAIL','private_key':'FIREBASE_PRIVATE_KEY'}
+        'client_email':'FIREBASE_CLIENT_EMAIL','private_key':'FIREBASE_PRIVATE_KEY',
+        'push_endpoint':'FCM_PUSH_ENDPOINT','push_secret':'FCM_PUSH_SECRET'}
+out = {k:values.get(v,'') for k,v in keys.items()}
+# When using the Cloudflare Worker push backend, never embed the Firebase service-account key in client binaries.
+if out['push_endpoint']:
+    out['client_email'] = ''
+    out['private_key'] = ''
 path = root / 'new-app/bridge/firebase-config.json'
-path.write_text(json.dumps({k:values.get(v,'') for k,v in keys.items()}))
+path.write_text(json.dumps(out))
 path.chmod(0o600)

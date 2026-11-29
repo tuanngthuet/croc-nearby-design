@@ -31,6 +31,8 @@ type Config struct {
 	VAPIDKey     string `json:"vapid_key"`
 	ClientEmail  string `json:"client_email"`
 	PrivateKey   string `json:"private_key"`
+	PushEndpoint string `json:"push_endpoint,omitempty"`
+	PushSecret   string `json:"push_secret,omitempty"`
 }
 
 func (c Config) Public() map[string]string {
@@ -48,9 +50,18 @@ type Sender struct {
 	expires  time.Time
 	tokenURL string
 	sendURL  string
+	pushURL  string
 }
 
 func NewSender(c Config) (*Sender, error) {
+	httpClient := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if endpoint := strings.TrimSpace(c.PushEndpoint); endpoint != "" {
+		parsed, err := url.Parse(endpoint)
+		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+			return nil, errors.New("FCM_PUSH_ENDPOINT trong .env không hợp lệ")
+		}
+		return &Sender{cfg: c, http: httpClient, pushURL: endpoint}, nil
+	}
 	if !projectPattern.MatchString(c.ProjectID) || c.ClientEmail == "" {
 		return nil, errors.New("Điền FIREBASE_PROJECT_ID và FIREBASE_CLIENT_EMAIL trong .env rồi build lại")
 	}
@@ -68,7 +79,7 @@ func NewSender(c Config) (*Sender, error) {
 	if key == nil || key.N.BitLen() < 2048 {
 		return nil, errors.New("FCM cần RSA private key hợp lệ, tối thiểu 2048 bit")
 	}
-	return &Sender{cfg: c, key: key, http: &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, tokenURL: "https://oauth2.googleapis.com/token", sendURL: "https://fcm.googleapis.com/v1/projects/" + c.ProjectID + "/messages:send"}, nil
+	return &Sender{cfg: c, key: key, http: httpClient, tokenURL: "https://oauth2.googleapis.com/token", sendURL: "https://fcm.googleapis.com/v1/projects/" + c.ProjectID + "/messages:send"}, nil
 }
 func (s *Sender) accessToken(ctx context.Context) (string, error) {
 	s.mu.Lock()
@@ -123,6 +134,30 @@ func (s *Sender) Send(ctx context.Context, token, platform string, data map[stri
 	}
 	if size > 3500 {
 		return errors.New("FCM control message too large")
+	}
+	if s.pushURL != "" {
+		if platform == "" {
+			platform = "desktop"
+		}
+		body, _ := json.Marshal(map[string]any{"token": token, "platform": platform, "data": data})
+		req, err := http.NewRequestWithContext(ctx, "POST", s.pushURL, bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		if s.cfg.PushSecret != "" {
+			req.Header.Set("Authorization", "Bearer "+s.cfg.PushSecret)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		res, err := s.http.Do(req)
+		if err != nil {
+			return errors.New("Không gửi được yêu cầu qua push backend")
+		}
+		defer res.Body.Close()
+		io.Copy(io.Discard, io.LimitReader(res.Body, 32<<10))
+		if res.StatusCode/100 != 2 {
+			return errors.New("Push backend từ chối tin nhắn FCM")
+		}
+		return nil
 	}
 	access, err := s.accessToken(ctx)
 	if err != nil {
