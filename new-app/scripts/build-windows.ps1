@@ -98,7 +98,7 @@ $flutterBat = Resolve-Tool -Names @('flutter') -FallbackPaths @(
 ) -Label 'Flutter SDK'
 
 Write-Host "[3/3] Building Flutter Windows ($Mode)..."
-$env:CROC_ENGINE_LIBRARY = $dllPath
+$env:CROC_ENGINE_LIBRARY = ($dllPath -replace '\\', '/')
 Push-Location (Join-Path $appRoot 'app')
 try {
     & $flutterBat pub get
