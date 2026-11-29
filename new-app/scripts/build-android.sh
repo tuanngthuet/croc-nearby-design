@@ -25,6 +25,6 @@ mkdir -p "$destination"
 (
   cd "$app_root/app"
   flutter pub get --enforce-lockfile
-  flutter build apk "--$build_mode" --target-platform "android-$flutter_arch"
+  flutter build apk "--$build_mode" --target-platform "android-$flutter_arch" --android-skip-build-dependency-validation
 )
 python3 "$app_root/scripts/verify-android.py" "$app_root/app/build/app/outputs/flutter-apk/app-$build_mode.apk"
