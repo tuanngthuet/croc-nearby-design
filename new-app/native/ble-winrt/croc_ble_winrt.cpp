@@ -5,6 +5,7 @@
 #include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
 #include <winrt/Windows.Devices.Bluetooth.GenericAttributeProfile.h>
 #include <winrt/Windows.Devices.Bluetooth.h>
+#include <winrt/Windows.Devices.Enumeration.h>
 #include <winrt/Windows.Devices.Radios.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
@@ -12,16 +13,20 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace winrt;
 using namespace Windows::Devices::Bluetooth;
 using namespace Windows::Devices::Bluetooth::Advertisement;
 using namespace Windows::Devices::Bluetooth::GenericAttributeProfile;
+using namespace Windows::Devices::Enumeration;
 using namespace Windows::Devices::Radios;
 using namespace Windows::Foundation;
 using namespace Windows::Storage::Streams;
@@ -43,13 +48,23 @@ constexpr uint8_t kServiceUuidLE[16] = {
     0x01, 0x01, 0x1e, 0x4b, 0x0a, 0x8f, 0x2d, 0x9c,
     0xf9, 0x48, 0x4a, 0x7b, 0x01, 0x00, 0xde, 0xc0};
 
+struct ScopedMTA {
+  bool uninit = false;
+  ScopedMTA() {
+    HRESULT hr = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    uninit = (hr == S_OK || hr == S_FALSE);
+  }
+  ~ScopedMTA() {
+    if (uninit) ::CoUninitialize();
+  }
+};
+
 void EnsureWinRT() {
   static std::once_flag once;
   std::call_once(once, []() {
     try {
       init_apartment(apartment_type::multi_threaded);
     } catch (...) {
-      // Apartment already initialized on this thread; WinRT calls remain usable.
     }
   });
 }
@@ -194,7 +209,9 @@ CROC_BLE_API int CrocWinBLEStartScan(CrocWinBLEScanCallback cb, void* user_data)
             ctx = state.user_data;
           }
           if (fn) {
-            fn(args.BluetoothAddress(), bytes.data() + 16,
+            fn(args.BluetoothAddress(),
+               static_cast<int>(args.BluetoothAddressType()),
+               bytes.data() + 16,
                static_cast<int>(bytes.size() - 16), name.c_str(), ctx);
           }
           break;
@@ -361,24 +378,13 @@ CROC_BLE_API int CrocWinBLEStartServer(
     GattServiceProviderAdvertisingParameters adv_params;
     adv_params.IsDiscoverable(true);
     adv_params.IsConnectable(true);
+    // Attach Croc Service Data v1 (10 bytes) directly to the GATT service advertisement.
+    // Windows forbids 0x21 (128-bit Service Data) in standalone BluetoothLEAdvertisementPublisher.
+    adv_params.ServiceData(BufferFromBytes(service_data, static_cast<size_t>(service_data_len)));
     provider.StartAdvertising(adv_params);
 
-    // Publish Service Data v1 beacon (0x21 = 128-bit Service Data UUID + 10-byte payload).
-    std::vector<uint8_t> sec_bytes(16 + static_cast<size_t>(service_data_len));
-    std::memcpy(sec_bytes.data(), kServiceUuidLE, 16);
-    std::memcpy(sec_bytes.data() + 16, service_data, static_cast<size_t>(service_data_len));
-
-    BluetoothLEAdvertisement adv;
-    BluetoothLEAdvertisementDataSection section;
-    section.DataType(0x21);
-    section.Data(BufferFromBytes(sec_bytes.data(), sec_bytes.size()));
-    adv.DataSections().Append(section);
-
-    BluetoothLEAdvertisementPublisher publisher(adv);
-    publisher.Start();
-
     st.provider = provider;
-    st.publisher = publisher;
+    st.publisher = nullptr;
     st.meta_char = meta_char;
     st.rx_char = rx_char;
     st.tx_char = tx_char;
@@ -431,26 +437,150 @@ CROC_BLE_API void CrocWinBLEStopServer(void) {
   st.user_data = nullptr;
 }
 
-CROC_BLE_API void* CrocWinBLEDial(uint64_t bt_addr, uint16_t* out_mtu) {
+static const char* GattStatusName(GattCommunicationStatus st) {
+  switch (st) {
+    case GattCommunicationStatus::Success: return "Success";
+    case GattCommunicationStatus::Unreachable: return "Unreachable";
+    case GattCommunicationStatus::ProtocolError: return "ProtocolError";
+    case GattCommunicationStatus::AccessDenied: return "AccessDenied";
+    default: return "Unknown";
+  }
+}
+
+CROC_BLE_API void* CrocWinBLEDial(
+    uint64_t bt_addr,
+    int addr_type,
+    uint16_t* out_mtu,
+    char* out_err,
+    int err_cap) {
+  ScopedMTA mta;
   EnsureWinRT();
-  try {
-    auto device = BluetoothLEDevice::FromBluetoothAddressAsync(bt_addr).get();
-    if (!device) return nullptr;
+  auto set_err = [&](const std::string& msg) {
+    CopyStatus(msg.c_str(), out_err, err_cap);
+  };
 
-    auto session = GattSession::FromDeviceIdAsync(device.BluetoothDeviceId()).get();
-    if (session) {
-      session.MaintainConnection(true);
+  // Pause active BLE scan during connection setup (Windows Bluetooth controllers
+  // often reject concurrent active scan + LE connect with null/Unreachable).
+  struct WatcherPauser {
+    bool resumed = false;
+    WatcherPauser() {
+      auto& st = GetScanState();
+      std::lock_guard<std::mutex> lock(st.mu);
+      if (st.watcher &&
+          st.watcher.Status() == BluetoothLEAdvertisementWatcherStatus::Started) {
+        try {
+          st.watcher.Stop();
+          resumed = true;
+        } catch (...) {
+        }
+      }
     }
+    ~WatcherPauser() {
+      if (!resumed) return;
+      auto& st = GetScanState();
+      std::lock_guard<std::mutex> lock(st.mu);
+      if (st.watcher) {
+        try {
+          st.watcher.Start();
+        } catch (...) {
+        }
+      }
+    }
+  };
+  WatcherPauser pause_scan;
+  if (pause_scan.resumed) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  }
 
-    auto services_res = device.GetGattServicesForUuidAsync(
-        kServiceUuid, BluetoothCacheMode::Uncached).get();
-    if (services_res.Status() != GattCommunicationStatus::Success ||
-        services_res.Services().Size() == 0) {
-      if (session) session.Close();
-      device.Close();
+  try {
+    // Try the observed advertisement address type first (Android uses Random RPA),
+    // then fall back to Random / Public / default / DeviceInformation selector.
+    BluetoothLEDevice device{nullptr};
+    BluetoothAddressType preferred =
+        addr_type == 0 ? BluetoothAddressType::Public
+        : addr_type == 1 ? BluetoothAddressType::Random
+                         : BluetoothAddressType::Unspecified;
+
+    for (int attempt = 0; attempt < 2 && !device; ++attempt) {
+      if (attempt > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      }
+      if (preferred != BluetoothAddressType::Unspecified) {
+        device = BluetoothLEDevice::FromBluetoothAddressAsync(bt_addr, preferred).get();
+      }
+      if (!device) {
+        device = BluetoothLEDevice::FromBluetoothAddressAsync(
+            bt_addr, BluetoothAddressType::Random).get();
+      }
+      if (!device) {
+        device = BluetoothLEDevice::FromBluetoothAddressAsync(
+            bt_addr, BluetoothAddressType::Public).get();
+      }
+      if (!device) {
+        device = BluetoothLEDevice::FromBluetoothAddressAsync(bt_addr).get();
+      }
+      if (!device) {
+        auto selector = BluetoothLEDevice::GetDeviceSelectorFromBluetoothAddress(bt_addr);
+        auto infos = DeviceInformation::FindAllAsync(selector).get();
+        if (infos.Size() > 0) {
+          device = BluetoothLEDevice::FromIdAsync(infos.GetAt(0).Id()).get();
+        }
+      }
+    }
+    if (!device) {
+      char buf[160];
+      std::snprintf(buf, sizeof(buf),
+                    "FromBluetoothAddressAsync returned null (addr=%012llx, type=%d)",
+                    static_cast<unsigned long long>(bt_addr), addr_type);
+      set_err(buf);
       return nullptr;
     }
-    auto service = services_res.Services().GetAt(0);
+
+    GattSession session{nullptr};
+    try {
+      session = GattSession::FromDeviceIdAsync(device.BluetoothDeviceId()).get();
+      if (session) {
+        session.MaintainConnection(true);
+      }
+    } catch (...) {
+    }
+
+    GattDeviceService service{nullptr};
+    GattCommunicationStatus last_status = GattCommunicationStatus::Unreachable;
+    for (int attempt = 0; attempt < 2 && !service; ++attempt) {
+      if (attempt > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(350));
+      }
+      auto services_res = device.GetGattServicesForUuidAsync(
+          kServiceUuid, BluetoothCacheMode::Uncached).get();
+      last_status = services_res.Status();
+      if (last_status == GattCommunicationStatus::Success &&
+          services_res.Services().Size() > 0) {
+        service = services_res.Services().GetAt(0);
+        break;
+      }
+      // Fallback: enumerate all services uncached and match Croc UUID.
+      auto all_res = device.GetGattServicesAsync(BluetoothCacheMode::Uncached).get();
+      if (all_res.Status() == GattCommunicationStatus::Success) {
+        for (auto const& svc : all_res.Services()) {
+          if (svc.Uuid() == kServiceUuid) {
+            service = svc;
+            last_status = GattCommunicationStatus::Success;
+            break;
+          }
+          svc.Close();
+        }
+      } else {
+        last_status = all_res.Status();
+      }
+    }
+    if (!service) {
+      if (session) session.Close();
+      device.Close();
+      set_err(std::string("GATT service discovery failed: ") + GattStatusName(last_status));
+      return nullptr;
+    }
+
     auto rx_res = service.GetCharacteristicsForUuidAsync(
         kRxUuid, BluetoothCacheMode::Uncached).get();
     auto tx_res = service.GetCharacteristicsForUuidAsync(
@@ -459,9 +589,13 @@ CROC_BLE_API void* CrocWinBLEDial(uint64_t bt_addr, uint16_t* out_mtu) {
         rx_res.Characteristics().Size() == 0 ||
         tx_res.Status() != GattCommunicationStatus::Success ||
         tx_res.Characteristics().Size() == 0) {
+      std::string msg = std::string("GATT characteristics failed: rx=") +
+                        GattStatusName(rx_res.Status()) + " tx=" +
+                        GattStatusName(tx_res.Status());
       service.Close();
       if (session) session.Close();
       device.Close();
+      set_err(msg);
       return nullptr;
     }
 
@@ -475,12 +609,21 @@ CROC_BLE_API void* CrocWinBLEDial(uint64_t bt_addr, uint16_t* out_mtu) {
     client->rx = rx_res.Characteristics().GetAt(0);
     client->tx = tx_res.Characteristics().GetAt(0);
     return client;
+  } catch (hresult_error const& e) {
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), "WinRT exception 0x%08x: %s",
+                  static_cast<unsigned int>(e.code().value),
+                  WideToUtf8(e.message()).c_str());
+    set_err(buf);
+    return nullptr;
   } catch (...) {
+    set_err("unknown WinRT BLE dial exception");
     return nullptr;
   }
 }
 
 CROC_BLE_API int CrocWinBLEWriteRX(void* handle, const uint8_t* data, int len) {
+  ScopedMTA mta;
   if (!handle || !data || len <= 0) return -1;
   auto* client = static_cast<BleClient*>(handle);
   try {
@@ -494,6 +637,7 @@ CROC_BLE_API int CrocWinBLEWriteRX(void* handle, const uint8_t* data, int len) {
 }
 
 CROC_BLE_API int CrocWinBLEReadTX(void* handle, uint8_t* out_buf, int out_cap, int* out_len) {
+  ScopedMTA mta;
   if (!handle || !out_buf || out_cap <= 0 || !out_len) return -1;
   auto* client = static_cast<BleClient*>(handle);
   try {

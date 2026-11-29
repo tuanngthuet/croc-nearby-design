@@ -17,6 +17,7 @@ extern "C" {
 
 typedef void (*CrocWinBLEScanCallback)(
     uint64_t bt_addr,
+    int addr_type,
     const uint8_t* service_data,
     int service_data_len,
     const char* local_name,
@@ -52,7 +53,12 @@ CROC_BLE_API int CrocWinBLEStartServer(
     void* user_data);
 CROC_BLE_API void CrocWinBLEStopServer(void);
 
-CROC_BLE_API void* CrocWinBLEDial(uint64_t bt_addr, uint16_t* out_mtu);
+CROC_BLE_API void* CrocWinBLEDial(
+    uint64_t bt_addr,
+    int addr_type,
+    uint16_t* out_mtu,
+    char* out_err,
+    int err_cap);
 CROC_BLE_API int CrocWinBLEWriteRX(void* client, const uint8_t* data, int len);
 CROC_BLE_API int CrocWinBLEReadTX(void* client, uint8_t* out_buf, int out_cap, int* out_len);
 CROC_BLE_API void CrocWinBLECloseClient(void* client);

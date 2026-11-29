@@ -342,7 +342,7 @@ var (
 	winBLEActiveService *discovery.Service
 	winBLEActiveServer  *winBLEServerListener
 
-	winBLEScanCB = syscall.NewCallback(func(btAddr uintptr, dataPtr uintptr, dataLen uintptr, namePtr uintptr, _ uintptr) uintptr {
+	winBLEScanCB = syscall.NewCallback(func(btAddr uintptr, addrType uintptr, dataPtr uintptr, dataLen uintptr, namePtr uintptr, _ uintptr) uintptr {
 		if dataPtr == 0 || dataLen == 0 || dataLen > 64 {
 			return 0
 		}
@@ -363,7 +363,7 @@ var (
 			if wifiDirect {
 				caps |= discovery.CapWiFiDirect
 			}
-			endpoint := fmt.Sprintf("winble:%012x", uint64(btAddr))
+			endpoint := fmt.Sprintf("winble:%012x:%d", uint64(btAddr), int(addrType))
 			svc.UpsertBLECandidate(token, localName, endpoint, caps)
 		}
 		return 0
@@ -535,10 +535,16 @@ func dialBluetoothControl(endpoint string) func(context.Context) (net.Conn, erro
 	if !strings.HasPrefix(endpoint, "winble:") {
 		return nil
 	}
-	rawHex := strings.TrimPrefix(endpoint, "winble:")
-	btAddr, err := strconv.ParseUint(rawHex, 16, 64)
+	parts := strings.Split(strings.TrimPrefix(endpoint, "winble:"), ":")
+	btAddr, err := strconv.ParseUint(parts[0], 16, 64)
 	if err != nil {
 		return nil
+	}
+	addrType := 1 // Default to Random (Android BLE RPA) if unspecified
+	if len(parts) >= 2 {
+		if parsed, parseErr := strconv.Atoi(parts[1]); parseErr == nil {
+			addrType = parsed
+		}
 	}
 	return func(ctx context.Context) (net.Conn, error) {
 		if err := ctx.Err(); err != nil {
@@ -549,8 +555,19 @@ func dialBluetoothControl(endpoint string) func(context.Context) (net.Conn, erro
 			return nil, err
 		}
 		var mtu uint16 = 23
-		clientHandle, _, _ := lib.dial.Call(uintptr(btAddr), uintptr(unsafe.Pointer(&mtu)))
+		var errBuf [256]byte
+		clientHandle, _, _ := lib.dial.Call(
+			uintptr(btAddr),
+			uintptr(addrType),
+			uintptr(unsafe.Pointer(&mtu)),
+			uintptr(unsafe.Pointer(&errBuf[0])),
+			uintptr(len(errBuf)),
+		)
 		if clientHandle == 0 {
+			detail := cStringToGo(uintptr(unsafe.Pointer(&errBuf[0])), len(errBuf))
+			if detail != "" {
+				return nil, errors.New("Windows WinRT BLE dial failed: " + detail)
+			}
 			return nil, errors.New("Windows WinRT BLE dial failed")
 		}
 		frameSize := winGattFrameLimit(mtu)
