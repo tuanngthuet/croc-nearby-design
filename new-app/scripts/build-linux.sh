@@ -30,3 +30,8 @@ cp "$app_root/scripts/install-linux.sh" "$bundle/support/install-linux.sh"
 cp "$app_root/scripts/install-bundle-linux.sh" "$bundle/install.sh"
 cp "$app_root/RELEASE_LINUX.md" "$bundle/README.md"
 chmod +x "$bundle/run-croc" "$bundle/install.sh" "$bundle/support/install-linux.sh"
+
+if [[ "${CROC_BUNDLE_RUNTIME:-0}" == "1" ]]; then
+  python3 "$app_root/scripts/bundle-linux-runtime.py" "$bundle"
+  "$bundle/run-croc" --check-runtime
+fi

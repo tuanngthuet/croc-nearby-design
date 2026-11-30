@@ -131,4 +131,4 @@ Android dùng một khóa release cố định trong GitHub Secrets (`ANDROID_KE
 
 APK phát hành phải qua `verify-android-release.py`: đúng package/version, không debuggable, chữ ký hợp lệ và không dùng chứng thư debug, không nhúng private key service account Firebase. Chữ ký release không bảo đảm Play Protect sẽ không cảnh báo. Nếu bị cảnh báo, kiểm tra lý do và dùng hướng dẫn chính thức của Google: https://developers.google.com/android/play-protect/warning-dev-guidance . Không yêu cầu người dùng tắt Play Protect.
 
-Gói Linux chứa `run-croc`, `install.sh`, README về thư viện hệ thống và tiện ích Wi-Fi Direct. Installer cài vào tài khoản hiện tại, giữ bản cài trước và runtime media khi cập nhật.
+Gói Linux chứa `run-croc`, `install.sh`, runtime GTK/GStreamer/H.264 và phụ thuộc, README về nền tảng hỗ trợ và tiện ích Wi-Fi Direct. Không cần cài riêng GTK/codec trên desktop Linux x64 có glibc >= 2.35; driver GPU, X11/Wayland, D-Bus và dịch vụ tích hợp BlueZ/NetworkManager/portal vẫn thuộc hệ điều hành. Installer cài vào tài khoản hiện tại, giữ bản cài trước và runtime media khi cập nhật.

@@ -23,6 +23,7 @@ if [[ -n "$media_runtime" ]]; then
   mkdir -p "$stage/media"
   cp -a "$media_runtime/." "$stage/media/"
 fi
+if [[ ! -f "$stage/run-croc" ]]; then
 cat > "$stage/run-croc" <<'LAUNCHER'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -33,6 +34,7 @@ if [[ -d "$bundle/media/plugins" ]]; then
 fi
 exec "$bundle/croc_nearby_app" "$@"
 LAUNCHER
+fi
 chmod +x "$stage/run-croc"
 touch "$stage/.croc-installed-bundle"
 # Preserve the previous bundle and its mapped libraries during an update.

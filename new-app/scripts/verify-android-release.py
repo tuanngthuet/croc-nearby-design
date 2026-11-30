@@ -13,6 +13,9 @@ import zipfile
 def build_tool(name):
     sdk = Path(os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or Path.home() / 'Android/Sdk')
     versions = sorted((sdk / 'build-tools').glob('*'), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', p.name)))
+    preferred = sdk / 'build-tools' / '36.0.0'
+    if (preferred / name).is_file():
+        return str(preferred / name)
     for version in reversed(versions):
         if (version / name).is_file():
             return str(version / name)
@@ -39,9 +42,9 @@ def verify(apk, version=None):
             if name.endswith('/libcroc_engine.so'):
                 if b'-----BEGIN PRIVATE KEY-----' in archive.read(name):
                     raise SystemExit('Private-key PEM detected in the packaged engine')
-    fingerprint = re.search(r'Signer #1 certificate SHA-256 digest: (\S+)', cert)
+    fingerprint = re.search(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})', cert, re.I)
     if not fingerprint:
-        raise SystemExit('Missing APK signer SHA-256 fingerprint')
+        raise SystemExit('Missing APK signer SHA-256 fingerprint in apksigner output:\n' + cert)
     print('APK release signature verified; debugging disabled; no Firebase service-account key embedded.')
     print('Signer certificate SHA-256: ' + fingerprint[1])
     return fingerprint[1]

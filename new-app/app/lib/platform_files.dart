@@ -42,6 +42,37 @@ class AppPlatform {
         : out.toString();
   }
 
+  // Host tools must use their own desktop settings rather than the private
+  // GTK/GStreamer resources shipped inside a portable Croc bundle.
+  static Map<String, String> get hostEnvironment {
+    final env = Map<String, String>.from(Platform.environment);
+    if (env['CROC_BUNDLED_RUNTIME'] != '1') return env;
+    for (final key in env.keys.toList()) {
+      if (key.startsWith('GST_') ||
+          key.startsWith('GDK_PIXBUF_') ||
+          const {
+            'GIO_MODULE_DIR',
+            'GTK_PATH',
+            'GSETTINGS_SCHEMA_DIR',
+            'FONTCONFIG_PATH',
+            'FONTCONFIG_FILE',
+            'SPA_PLUGIN_DIR',
+            'PIPEWIRE_MODULE_DIR',
+            'PIPEWIRE_CONFIG_DIR',
+            'CROC_BUNDLED_RUNTIME'
+          }.contains(key)) {
+        env.remove(key);
+      }
+    }
+    final original = env.remove('CROC_HOST_XDG_DATA_DIRS');
+    if (original == null || original.isEmpty) {
+      env.remove('XDG_DATA_DIRS');
+    } else {
+      env['XDG_DATA_DIRS'] = original;
+    }
+    return env;
+  }
+
   static Future<void> initialize() async {
     if (Platform.isAndroid) {
       paths = Map<String, dynamic>.from(
@@ -50,7 +81,8 @@ class AppPlatform {
           paths?['device_name'] as String? ?? Platform.localHostname);
     } else if (Platform.isLinux) {
       try {
-        final result = await Process.run('hostnamectl', ['--pretty'])
+        final result = await Process.run('hostnamectl', ['--pretty'],
+                environment: hostEnvironment, includeParentEnvironment: false)
             .timeout(const Duration(seconds: 2));
         if (result.exitCode == 0 &&
             (result.stdout as String).trim().isNotEmpty) {
@@ -154,7 +186,8 @@ class AppPlatform {
           throw const FileSystemException(
               'Không tìm thấy tiện ích thiết lập trong bản cài Croc.');
         }
-        final result = await Process.run('pkexec', [installer]);
+        final result = await Process.run('pkexec', [installer],
+            environment: hostEnvironment, includeParentEnvironment: false);
         if (result.exitCode != 0) {
           throw const FileSystemException(
               'Chưa cài được tiện ích. Cần quyền quản trị và các gói python3-dbus, python3-gi.');
@@ -164,6 +197,8 @@ class AppPlatform {
       final panel = setting == 'bluetooth' ? 'bluetooth' : 'wifi';
       try {
         await Process.start('gnome-control-center', [panel],
+            environment: hostEnvironment,
+            includeParentEnvironment: false,
             mode: ProcessStartMode.detached);
       } on ProcessException {
         throw const FileSystemException(
@@ -186,10 +221,14 @@ class AppPlatform {
   static Future<void> notifySavedOffer(String name) async {
     try {
       if (Platform.isLinux) {
-        await Process.run('notify-send', [
-          'Croc',
-          '$name muốn gửi tệp. Mở tab Croc → Thiết bị đã lưu để xác nhận.'
-        ]);
+        await Process.run(
+            'notify-send',
+            [
+              'Croc',
+              '$name muốn gửi tệp. Mở tab Croc → Thiết bị đã lưu để xác nhận.'
+            ],
+            environment: hostEnvironment,
+            includeParentEnvironment: false);
       } else if (Platform.isAndroid) {
         await nativeChannel.invokeMethod('savedInboxNotification');
       } else if (Platform.isWindows) {
@@ -215,7 +254,8 @@ class AppPlatform {
       await Process.start('explorer.exe', [normalized],
           mode: ProcessStartMode.detached);
     } else {
-      final result = await Process.run('xdg-open', [directory]);
+      final result = await Process.run('xdg-open', [directory],
+          environment: hostEnvironment, includeParentEnvironment: false);
       if (result.exitCode != 0) {
         throw const FileSystemException('Không mở được thư mục.');
       }
