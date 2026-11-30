@@ -186,6 +186,12 @@ jobs:
       - name: Install Linux GTK3 & GStreamer build dependencies
         run: |
           sudo apt-get update
+          # Jammy's GStreamer headers require libunwind-dev, which conflicts
+          # with LLVM's preinstalled slotted development package on this runner.
+          mapfile -t llvm_unwind < <(dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n' 'libunwind-*-dev' 2>/dev/null | awk '$2 == "installed" {print $1}')
+          if [ "${#llvm_unwind[@]}" -gt 0 ]; then
+            sudo apt-get remove -y "${llvm_unwind[@]}"
+          fi
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev \
