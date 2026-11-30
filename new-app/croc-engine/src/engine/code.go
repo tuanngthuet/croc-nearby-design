@@ -110,7 +110,7 @@ func (e *Engine) SendByCode(req SendRequest) (StartedTransfer, *TransferError) {
 		paths[i] = absolute
 	}
 	return e.start(func(h *enginesession.TransferHandle) {
-		e.configureSavedTransfer(&opts, h.TransferID)
+		pairedPeer := e.configureSavedTransfer(&opts, h.TransferID)
 		opts.SavedPairOnly = req.pairOnly
 		opts.SavedResume = req.resume
 		requestID := ""
@@ -186,6 +186,9 @@ func (e *Engine) SendByCode(req SendRequest) (StartedTransfer, *TransferError) {
 			result.BytesTotal += file.Size
 		}
 		e.savedCompleted(requestID, result)
+		if !req.pairOnly && req.resume == nil {
+			e.recordCodeChat(h, pairedPeer(), req.Paths, req.Text, false, &result)
+		}
 		h.EmitTerminal(Event{Type: enginesession.EventTransferCompleted, Payload: result})
 	})
 }
@@ -207,7 +210,7 @@ func (e *Engine) ReceiveByCode(req ReceiveRequest, prompt Prompt) (StartedTransf
 		return StartedTransfer{}, err
 	}
 	return e.start(func(h *enginesession.TransferHandle) {
-		e.configureSavedTransfer(&opts, h.TransferID)
+		pairedPeer := e.configureSavedTransfer(&opts, h.TransferID)
 		opts.SavedPairOnly = req.pairOnly
 		opts.SavedResume = req.resume
 		requestID := ""
@@ -250,6 +253,11 @@ func (e *Engine) ReceiveByCode(req ReceiveRequest, prompt Prompt) (StartedTransf
 				emitState(h, enginesession.StateTransferring)
 				if q.Kind == croc.QuestionAccept {
 					progress.setFiles(q.Files)
+					for _, file := range q.Files {
+						if len(result.ReceivedFiles) < 4 {
+							result.ReceivedFiles = append(result.ReceivedFiles, file.Name)
+						}
+					}
 					result.FilesCount = len(q.Files)
 					for _, file := range q.Files {
 						result.BytesTotal += file.Size
@@ -284,6 +292,9 @@ func (e *Engine) ReceiveByCode(req ReceiveRequest, prompt Prompt) (StartedTransf
 		}
 		success = true
 		e.savedCompleted(requestID, result)
+		if !req.pairOnly && req.resume == nil {
+			e.recordCodeChat(h, pairedPeer(), result.ReceivedFiles, result.TextContent, true, &result)
+		}
 		h.EmitTerminal(Event{Type: enginesession.EventTransferCompleted, Payload: result})
 	})
 }

@@ -1,6 +1,7 @@
 import 'package:croc_nearby_app/croc_chat.dart';
 import 'package:croc_nearby_app/transfers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +10,37 @@ class ChatTransfers extends Transfers {
   final calls = <Map<String, Object?>>[];
   @override
   void open() {}
+  @override
+  bool get ready => true;
+  @override
+  void send({List<String> paths = const [], String text = ''}) {
+    calls.add({'operation': 'code_send', 'paths': paths, 'text': text});
+    job = TransferJob(TransferDirection.send, {'paths': paths},
+        'send-${calls.length}', 'attempt-${calls.length}')
+      ..code = 'alpha-bravo-charlie'
+      ..state = 'awaiting_peer';
+    notifyListeners();
+  }
+
+  @override
+  Future<void> receive(String code, String directory) async {
+    if (!await ensureReceiveDirectory()) return;
+    calls.add(
+        {'operation': 'code_receive', 'code': code, 'directory': destination});
+    job = TransferJob(TransferDirection.receive, {'code': code},
+        'receive-${calls.length}', 'attempt-${calls.length}')
+      ..state = 'connecting';
+    notifyListeners();
+  }
+
+  @override
+  void respond(bool accept, {bool trust = false}) {
+    calls.add({'operation': 'consent', 'accept': accept});
+    job?.consent = null;
+    job?.state = accept ? 'transferring' : 'cancelled';
+    notifyListeners();
+  }
+
   @override
   Future<Map<String, dynamic>> savedAction(Map<String, Object?> request) async {
     calls.add(request);
@@ -81,6 +113,134 @@ void main() {
         home: Scaffold(
             body: CrocChatView(transfers: transfers, onLegacy: () {}))));
   }
+
+  testWidgets('code transfer buttons sit above connect on mobile and desktop',
+      (tester) async {
+    for (final width in [360.0, 1100.0]) {
+      await show(tester, width: width);
+      for (final title in ['Nhận file', 'Gửi file']) {
+        expect(tester.getCenter(find.text(title)).dy,
+            lessThan(tester.getCenter(find.text('Kết nối thiết bị')).dy));
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets(
+      'file picker stages files; send uses code transfer and can reopen',
+      (tester) async {
+    const picker = MethodChannel('plugins.flutter.io/file_selector');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, (call) async {
+      expect(call.method, 'openFile');
+      return ['/tmp/tệp thử.txt', '/tmp/photo.png'];
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, null));
+    await show(tester);
+    await tester.tap(find.text('Gửi file'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi'))
+            .onPressed,
+        isNull);
+    await tester.tap(find.text('Chọn file'));
+    await tester.pumpAndSettle();
+    expect(find.text('tệp thử.txt'), findsOneWidget);
+    expect(transfers.calls, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Gửi'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(transfers.calls.single, {
+      'operation': 'code_send',
+      'paths': ['/tmp/tệp thử.txt', '/tmp/photo.png'],
+      'text': ''
+    });
+    expect(find.text('alpha-bravo-charlie'), findsOneWidget);
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    expect(transfers.busy, isTrue);
+    await tester.tap(find.text('Xem lượt truyền bằng mã'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('alpha-bravo-charlie'), findsOneWidget);
+    await tester.tap(find.text('Hủy truyền'));
+    await tester.pumpAndSettle();
+    expect(transfers.job?.state, 'cancelled');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'receive reuses the first chosen folder and accepts original codes',
+      (tester) async {
+    const picker = MethodChannel('plugins.flutter.io/file_selector');
+    var folderPicks = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, (call) async {
+      expect(call.method, 'getDirectoryPath');
+      folderPicks++;
+      return '/tmp';
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, null));
+    await show(tester);
+    for (final code in ['alpha-bravo-charlie', '1234-alpha-bravo']) {
+      await tester.tap(find.text('Nhận file'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), code);
+      await tester.pump();
+      expect(transfers.busy, isFalse);
+      await tester.tap(find.widgetWithText(FilledButton, 'Nhận'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(transfers.calls.last,
+          {'operation': 'code_receive', 'code': code, 'directory': '/tmp'});
+      transfers.job!.consent = {
+        'kind': 'accept',
+        'files_count': 1,
+        'folder_count': 0
+      };
+      transfers.notifyListeners();
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Đồng ý'));
+      await tester.pump();
+      expect(transfers.calls.last, {'operation': 'consent', 'accept': true});
+      transfers.job!
+        ..state = 'completed'
+        ..finishedAt = DateTime.now();
+      transfers.notifyListeners();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+    }
+    expect(folderPicks, 1);
+    expect(transfers.preferences.getBool('receive_directory_selected'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cancelling first receive folder leaves the popup ready to retry',
+      (tester) async {
+    const picker = MethodChannel('plugins.flutter.io/file_selector');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, (call) async => null);
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, null));
+    await show(tester);
+    await tester.tap(find.text('Nhận file'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'alpha-bravo-charlie');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Nhận'));
+    await tester.pumpAndSettle();
+    expect(transfers.calls, isEmpty);
+    expect(transfers.job, isNull);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   test('chat uses Croc terminal status without delivery receipts', () {
     expect(

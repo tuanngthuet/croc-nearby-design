@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"runtime"
@@ -36,11 +37,11 @@ func TestCrocReceivesMulticastAndRefreshesPeer(t *testing.T) {
 		}
 		iface = ifaces[0]
 		senderIP = net.ParseIP(iface.Address)
-		rejectIPs = []net.IP{senderIP}
+		rejectIPs = nil
 	} else {
 		iface = testLoopback(t)
 		senderIP = net.IPv4(127, 0, 0, 2)
-		rejectIPs = []net.IP{net.IPv4(127, 0, 0, 1), net.IPv4(127, 255, 255, 255)}
+		rejectIPs = []net.IP{net.IPv4(127, 255, 255, 255)}
 	}
 	s.SetInterfaceProvider(func() ([]NetworkInterface, error) {
 		return []NetworkInterface{iface}, nil
@@ -91,7 +92,7 @@ func TestCrocReceivesMulticastAndRefreshesPeer(t *testing.T) {
 		t.Fatalf("multicast not received: %+v", s.Peers())
 		return time.Time{}
 	}
-	// A wildcard bind must not turn discovery back into unicast/broadcast.
+	// A wildcard bind must not accept broadcast discovery.
 	forbidden, err := json.Marshal(Announcement{ProtocolVersion: DiscoveryProtocolVer, DiscoveryToken: "wrong-destination", ControlPort: 1234})
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +105,14 @@ func TestCrocReceivesMulticastAndRefreshesPeer(t *testing.T) {
 	send("remote", 23456)
 	first := await("remote", net.JoinHostPort(senderIP.String(), "23456"))
 	time.Sleep(350 * time.Millisecond) // allow the per-source anti-flood window
+	// A directed response must refresh the same candidate even when incoming
+	// multicast is filtered by the Wi-Fi network.
+	directed, _ := json.Marshal(Announcement{ProtocolVersion: DiscoveryProtocolVer, DiscoveryToken: "remote-token", DisplayName: "direct", ControlPort: 23456, Capabilities: CapFileSend})
+	if _, err := sender.WriteToUDP(directed, &net.UDPAddr{IP: net.ParseIP(iface.Address), Port: s.udpPort}); err != nil {
+		t.Fatal(err)
+	}
+	await("direct", net.JoinHostPort(senderIP.String(), "23456"))
+	time.Sleep(350 * time.Millisecond)
 	send("renamed", 34567)
 	if !await("renamed", net.JoinHostPort(senderIP.String(), "34567")).After(first) {
 		t.Fatal("presence did not refresh")
@@ -123,4 +132,103 @@ func TestCrocMulticastStartReportsOccupiedPort(t *testing.T) {
 		t.Fatal("occupied port accepted")
 	}
 	s.Stop()
+}
+
+func TestDiscoveryRepliesAreBoundedAndSkipSelf(t *testing.T) {
+	transport := &multicastTransport{joined: map[int]NetworkInterface{1: {Address: "192.168.1.2"}}, replies: make(map[string]time.Time)}
+	now := time.Now()
+	for _, ip := range []string{"192.168.1.2", "0.0.0.0", "239.255.255.250", "255.255.255.255"} {
+		if transport.allowReply(net.ParseIP(ip), now) {
+			t.Fatalf("replied to %s", ip)
+		}
+	}
+	peer := net.ParseIP("192.168.1.3")
+	if !transport.allowReply(peer, now) || transport.allowReply(peer, now.Add(time.Millisecond)) {
+		t.Fatal("per-peer rate limit failed")
+	}
+	if !transport.allowReply(peer, now.Add(AnnounceBaseInterval)) {
+		t.Fatal("reply did not resume")
+	}
+	transport.replies = make(map[string]time.Time)
+	for i := 0; i < maxRateSources; i++ {
+		transport.replies[net.IPv4(10, 0, byte(i/256), byte(i%256)).String()] = now
+	}
+	if transport.allowReply(peer, now) {
+		t.Fatal("reply table exceeded bound")
+	}
+	if !transport.allowReply(peer, now.Add(AnnounceBaseInterval)) {
+		t.Fatal("expired entries retained")
+	}
+}
+
+func TestMulticastRequestGetsDirectedReplyWithoutReplyLoop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("loopback interface fixture requires Unix")
+	}
+	iface := testLoopback(t)
+	transport, err := openMulticast(unusedPort(t), func() ([]NetworkInterface, error) { return []NetworkInterface{iface}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transport.close()
+	if err = transport.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	peer, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	// Route replies to this simulated peer's socket; requests still go to the
+	// transport's actual receive port. No multicast return path is needed.
+	transport.group.Port = peer.LocalAddr().(*net.UDPAddr).Port
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	observed := make(chan string, 4)
+	response := []byte(`{"v":1,"name":"linux"}`)
+	go func() {
+		done <- transport.run(ctx, func() []byte { return response }, func(_ net.IP, b []byte, _ string) { observed <- string(b) }, func(error) {})
+	}()
+	defer func() { cancel(); transport.close(); <-done }()
+	request := []byte(`{"v":1,"name":"android"}`)
+	packet := ipv4.NewPacketConn(peer)
+	if err = packet.SetMulticastLoopback(true); err != nil {
+		t.Fatal(err)
+	}
+	dst := &net.UDPAddr{IP: net.ParseIP(MulticastAddress), Port: transport.conn.LocalAddr().(*net.UDPAddr).Port}
+	if _, err = packet.WriteTo(request, &ipv4.ControlMessage{IfIndex: iface.Index, Src: net.IPv4(127, 0, 0, 2)}, dst); err != nil {
+		t.Fatal(err)
+	}
+	peer.SetReadDeadline(time.Now().Add(time.Second))
+	buffer := make([]byte, 512)
+	n, src, err := peer.ReadFromUDP(buffer)
+	if err != nil {
+		t.Fatalf("no directed response: %v", err)
+	}
+	if string(buffer[:n]) != string(response) || !src.IP.Equal(net.ParseIP(iface.Address)) {
+		t.Fatalf("wrong response: %s from %s", buffer[:n], src)
+	}
+	// Deliver a unicast response back. It is observed, but cannot start a
+	// response ping-pong between the two devices.
+	dst.IP = net.ParseIP(iface.Address)
+	if _, err = peer.WriteToUDP(response, dst); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case got := <-observed:
+			if got == string(response) {
+				goto received
+			}
+		case <-deadline:
+			t.Fatal("unicast response was not observed")
+		}
+	}
+received:
+	peer.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if _, _, err = peer.ReadFromUDP(buffer); err == nil {
+		t.Fatal("unicast response triggered another reply")
+	}
 }

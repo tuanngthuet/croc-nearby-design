@@ -110,6 +110,7 @@ type StatusPayload struct {
 
 // CompletedPayload is carried by EventTransferCompleted.
 type CompletedPayload struct {
+	SavedRequestID string   `json:"saved_request_id,omitempty"`
 	PeerKind       string   `json:"peer_kind,omitempty"`
 	Route          string   `json:"route"`
 	FilesCount     int      `json:"files_count"`

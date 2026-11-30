@@ -5,6 +5,12 @@ Ba chức năng chính của app là **CrocDrop**, **Croc** và **Streaming**. C
 
 Màn hình gửi và nhận bằng mã sử dụng croc engine đi kèm qua C ABI. App có kéo thả, trình chọn tệp/thư mục và gửi văn bản. Mã có thể sao chép hoặc chia sẻ qua QR. Người nhận chọn thư mục đích rồi xác nhận yêu cầu. Trang Tác vụ hiển thị trạng thái, tiến độ, hủy và thử lại. Lịch sử lưu thông tin về thời gian, hướng, kết quả, số byte và thư mục của lượt nhận thành công. Có thể mở thư mục đã nhận từ lịch sử sau khi khởi động lại app.
 
+## Gửi và nhận bằng mã trong Croc Chat
+
+Hai nút **Nhận file** và **Gửi file** nằm trên **Kết nối thiết bị**. Chọn tệp rồi nhấn Gửi để tạo mã ba từ; bên nhận nhập mã và chọn thư mục lưu ở lần nhận đầu tiên. Popup hiển thị tiến độ và xác nhận nhận tệp. Đóng popup giữ lượt truyền đang chạy; dùng **Xem lượt truyền bằng mã** để mở lại.
+
+Luồng này dùng API và giao thức TCP Croc hiện có. Khi hai đầu đều là app, sau khi truyền và xác thực danh tính xong, tệp hoặc văn bản được lưu vào đúng hội thoại ở cả hai máy. Tệp nhận dùng chung cơ chế lưu và khôi phục của chat. Với Croc gốc, nội dung vẫn truyền và ghi lịch sử mà không tạo thiết bị/hội thoại giả. Các luồng gửi trực tiếp trong hội thoại và CrocDrop vẫn dùng như trước.
+
 ## Build và chạy
 
 Dùng Go 1.27.3, Flutter 3.44.0, Clang hoặc GCC, CMake, Ninja, pkg-config và GTK 3/GStreamer development headers. Từ thư mục gốc của dự án:

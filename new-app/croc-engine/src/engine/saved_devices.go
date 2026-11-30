@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -196,16 +197,25 @@ func (e *Engine) SavedDevicesStatus() map[string]any {
 	}
 	return map[string]any{"available": true, "device_id": id.ID, "name": id.Name, "peers": peers, "offers": offers, "jobs": jobs, "active": active, "recovered": recovered, "error": e.saved.lastError, "fcm_configured": e.saved.sender != nil, "fcm_registered": id.Token != "", "last_connected_peer_id": e.saved.lastConnected, "firebase": e.saved.config.Public()}
 }
-func (e *Engine) configureSavedTransfer(opts *croc.Options, hID string) {
+func (e *Engine) configureSavedTransfer(opts *croc.Options, hID string) func() string {
+	var confirmed atomic.Pointer[string]
+	peerID := func() string {
+		if value := confirmed.Load(); value != nil {
+			return *value
+		}
+		return ""
+	}
 	s := e.savedStore()
 	if s == nil {
-		return
+		return peerID
 	}
 	id := s.Identity()
 	opts.SavedIdentity = &id
 	opts.OnSavedPair = func(stage string, r croc.SavedPairResult) error {
 		err := s.SavePair(stage, r)
 		if err == nil && stage == "confirmed" {
+			id := r.Peer.Identity.ID
+			confirmed.Store(&id)
 			e.saved.mu.Lock()
 			e.saved.lastConnected = r.Peer.Identity.ID
 			e.saved.mu.Unlock()
@@ -216,6 +226,7 @@ func (e *Engine) configureSavedTransfer(opts *croc.Options, hID string) {
 	opts.OnSavedPairError = func(error) {
 		e.transfers.Bus().Emit(Event{Type: "saved_pair_incomplete", TransferID: hID, Payload: map[string]string{"message": "Tệp được giữ; kết nối thiết bị chưa được xác nhận."}})
 	}
+	return peerID
 }
 func (e *Engine) SavedConfigureFCM(cfg fcmpush.Config) error {
 	e.saved.mu.Lock()

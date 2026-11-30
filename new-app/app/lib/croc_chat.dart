@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'platform_files.dart';
 import 'transfers.dart';
 import 'saved_devices.dart';
+import 'code_transfer_dialog.dart';
 import 'main.dart' show formatBytes;
 
 String chatDeliveryLabel(Map<String, dynamic> message) {
@@ -95,6 +96,19 @@ class _CrocChatViewState extends State<CrocChatView> {
     final linked = transfers.savedDevices['last_connected_peer_id'] as String?;
     if (linked != null && peers.any((p) => p['device_id'] == linked)) {
       setState(() => _selected = linked);
+    }
+  }
+
+  Future<void> _codeTransfer(bool receive) async {
+    await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) =>
+            CrocCodeTransferDialog(transfers: transfers, receive: receive));
+    if (!mounted || transfers.job?.peerKind != 'app_paired') return;
+    final peer = transfers.savedDevices['last_connected_peer_id'] as String?;
+    if (peer != null && peers.any((p) => p['device_id'] == peer)) {
+      setState(() => _selected = peer);
     }
   }
 
@@ -214,6 +228,33 @@ class _CrocChatViewState extends State<CrocChatView> {
                               child: Text('Thiết bị & sao lưu')),
                         ]),
               ])),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Row(children: [
+                Expanded(
+                    child: OutlinedButton.icon(
+                        onPressed: transfers.ready && !transfers.busy
+                            ? () => _codeTransfer(true)
+                            : null,
+                        icon: const Icon(Icons.download_outlined),
+                        label: const Text('Nhận file'))),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: OutlinedButton.icon(
+                        onPressed: transfers.ready && !transfers.busy
+                            ? () => _codeTransfer(false)
+                            : null,
+                        icon: const Icon(Icons.upload_outlined),
+                        label: const Text('Gửi file'))),
+              ])),
+          if (transfers.busy && transfers.job?.route == 'croc_code')
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: TextButton.icon(
+                    onPressed: () => _codeTransfer(
+                        transfers.job!.direction == TransferDirection.receive),
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Xem lượt truyền bằng mã'))),
           Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               child: SizedBox(

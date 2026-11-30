@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -72,6 +73,7 @@ type multicastTransport struct {
 	provider InterfaceProvider
 	joined   map[int]NetworkInterface
 	platform platformMulticastState
+	replies  map[string]time.Time
 }
 
 func openMulticast(port int, provider InterfaceProvider) (*multicastTransport, error) {
@@ -102,7 +104,7 @@ func openMulticast(port int, provider InterfaceProvider) (*multicastTransport, e
 	if provider == nil {
 		provider = systemInterfaces
 	}
-	return &multicastTransport{conn: conn, packet: packet, group: &net.UDPAddr{IP: net.ParseIP(MulticastAddress), Port: port}, provider: provider, joined: make(map[int]NetworkInterface), platform: platformState}, nil
+	return &multicastTransport{conn: conn, packet: packet, group: &net.UDPAddr{IP: net.ParseIP(MulticastAddress), Port: port}, provider: provider, joined: make(map[int]NetworkInterface), platform: platformState, replies: make(map[string]time.Time)}, nil
 }
 func (t *multicastTransport) close() {
 	t.closePlatform()
@@ -176,16 +178,58 @@ func (t *multicastTransport) run(ctx context.Context, payload func() []byte, obs
 		if timedOut {
 			continue
 		}
-		if n > MaxAnnouncementBytes || dst == nil || !dst.Equal(t.group.IP) {
+		if n == 0 || n > MaxAnnouncementBytes || dst == nil {
 			continue
 		}
 		iface, ok := t.joined[ifIndex]
 		if !ok {
 			continue
 		}
+		// Some Wi-Fi networks deliver multicast in only one direction. A
+		// directed response lets the announcing peer discover us anyway.
+		multicast := dst.Equal(t.group.IP)
+		if !multicast && !dst.Equal(net.ParseIP(iface.Address)) {
+			continue
+		}
 		if srcIP != nil {
 			observe(srcIP, buffer[:n], iface.Name)
+			if multicast && json.Valid(buffer[:n]) && t.allowReply(srcIP, time.Now()) {
+				response := payload()
+				if len(response) > 0 && len(response) <= MaxAnnouncementBytes {
+					_, err := t.conn.WriteToUDP(response, &net.UDPAddr{IP: srcIP, Port: t.group.Port})
+					if err != nil {
+						report(fmt.Errorf("discovery reply: %w", err))
+					}
+				}
+			}
 		}
 	}
 	return nil
+}
+
+// Only multicast requests trigger replies; unicast responses never do. Keep
+// both the per-source rate and memory bounded, including for spoofed sources.
+func (t *multicastTransport) allowReply(src net.IP, now time.Time) bool {
+	if src.IsUnspecified() || src.IsMulticast() || src.Equal(net.IPv4bcast) {
+		return false
+	}
+	for _, iface := range t.joined {
+		if src.Equal(net.ParseIP(iface.Address)) {
+			return false
+		}
+	}
+	key := src.String()
+	if last, ok := t.replies[key]; ok && now.Sub(last) < AnnounceBaseInterval {
+		return false
+	}
+	for ip, last := range t.replies {
+		if now.Sub(last) >= AnnounceBaseInterval {
+			delete(t.replies, ip)
+		}
+	}
+	if len(t.replies) >= maxRateSources {
+		return false
+	}
+	t.replies[key] = now
+	return true
 }

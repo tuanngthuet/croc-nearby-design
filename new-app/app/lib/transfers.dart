@@ -749,6 +749,10 @@ class Transfers extends ChangeNotifier {
         case 'transfer.cancelled':
           if (type == 'transfer.completed') {
             active.peerKind = payload?['peer_kind'] as String?;
+            if (payload?['saved_request_id'] case final String requestId
+                when requestId.isNotEmpty) {
+              active.request['saved_request_id'] = requestId;
+            }
             active.text = payload?['text_content'] as String?;
           }
           if (type == 'transfer.completed' &&
@@ -776,6 +780,10 @@ class Transfers extends ChangeNotifier {
           }
           active.destination = payload?['destination_dir'] as String?;
           active.peerKind = payload?['peer_kind'] as String?;
+          if (payload?['saved_request_id'] case final String requestId
+              when requestId.isNotEmpty) {
+            active.request['saved_request_id'] = requestId;
+          }
           active.bytesTotal =
               payload?['bytes_total'] as int? ?? active.bytesTotal;
           if (active.state == 'completed') active.bytesDone = active.bytesTotal;
