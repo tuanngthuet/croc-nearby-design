@@ -209,6 +209,9 @@ class AppPlatform {
       }
     } else if (Platform.isWindows) {
       final normalized = directory.replaceAll('/', '\\');
+      if (!Directory(normalized).existsSync()) {
+        throw const FileSystemException('Không mở được thư mục.');
+      }
       await Process.start('explorer.exe', [normalized],
           mode: ProcessStartMode.detached);
     } else {

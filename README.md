@@ -8,4 +8,4 @@
 - Luồng BLE → Wi-Fi Direct mới nhất: [`docs/BLE_WIFI_DIRECT_AUDIT.md`](docs/BLE_WIFI_DIRECT_AUDIT.md).
 - `FlCroc-main/` là mã tham khảo cũ; không phải app đang phát triển.
 
-Dùng `.env.example` làm mẫu cấu hình FCM cục bộ. `.env`, credential được sinh khi build và các artifact không được theo dõi trong Git. Xem tài liệu app để build Linux/Android; Windows cần triển khai theo bản bàn giao trước khi build đầy đủ.
+Dùng `.env.example` làm mẫu cấu hình FCM cục bộ (hoặc `FCM_PUSH_ENDPOINT` qua Cloudflare Worker tại `new-app/workers/fcm-push/`). `.env`, credential được sinh khi build và các artifact không được theo dõi trong Git. Xem tài liệu app để build và đóng gói trên Windows (`new-app/scripts/build-windows.ps1`), Linux (`new-app/scripts/build-linux.sh`) và Android (`new-app/scripts/build-android.sh`).

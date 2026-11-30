@@ -33,12 +33,18 @@ $appRoot = Split-Path -Parent $scriptDir
 
 $goExe = Resolve-Tool -Names @('go') -FallbackPaths @(
     'C:\Program Files\Go\bin\go.exe',
-    'C:\Go\bin\go.exe'
+    'C:\Go\bin\go.exe',
+    "$env:USERPROFILE\GO\bin\go.exe",
+    "$env:USERPROFILE\go\bin\go.exe",
+    'C:\msys64\ucrt64\bin\go.exe',
+    'C:\msys64\mingw64\bin\go.exe'
 ) -Label 'Go 1.27+'
 
 $gccExe = Resolve-Tool -Names @('x86_64-w64-mingw32-gcc', 'gcc') -FallbackPaths @(
     'C:\msys64\mingw64\bin\x86_64-w64-mingw32-gcc.exe',
-    'C:\msys64\ucrt64\bin\x86_64-w64-mingw32-gcc.exe'
+    'C:\msys64\ucrt64\bin\x86_64-w64-mingw32-gcc.exe',
+    'C:\msys64\ucrt64\bin\gcc.exe',
+    'C:\msys64\mingw64\bin\gcc.exe'
 ) -Label 'MinGW-w64 GCC (x86_64-w64-mingw32-gcc)'
 
 $pythonExe = Resolve-Tool -Names @('python', 'python3') -FallbackPaths @(
@@ -91,11 +97,17 @@ if ($SkipFlutter) {
     exit 0
 }
 
-$flutterBat = Resolve-Tool -Names @('flutter') -FallbackPaths @(
+$userFlutterCandidates = @()
+if (Test-Path "$env:USERPROFILE\Flutter") {
+    $userFlutterCandidates = Get-ChildItem -Path "$env:USERPROFILE\Flutter" -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName 'flutter\bin\flutter.bat' }
+}
+
+$flutterBat = Resolve-Tool -Names @('flutter') -FallbackPaths (@(
     'C:\src\flutter\bin\flutter.bat',
     'C:\flutter\bin\flutter.bat',
     "$env:USERPROFILE\flutter\bin\flutter.bat"
-) -Label 'Flutter SDK'
+) + $userFlutterCandidates) -Label 'Flutter SDK'
 
 Write-Host "[3/3] Building Flutter Windows ($Mode)..."
 $env:CROC_ENGINE_LIBRARY = ($dllPath -replace '\\', '/')

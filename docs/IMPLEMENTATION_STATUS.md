@@ -250,3 +250,12 @@ Kiểm tra bản gộp: flutter analyze sạch, 59 kiểm thử Flutter qua (g�
 Yêu cầu triển khai Windows nằm trong [WINDOWS_HANDOFF.md](WINDOWS_HANDOFF.md): ranh giới CrocDrop/Streaming/Croc Chat, LAN, BLE/GATT, Wi-Fi Direct v10 với SSID cấu hình, capture/codec/input tham khảo AirHand, FCM desktop theo nhánh Go của Linux, build/DLL/keyring và ma trận nghiệm thu. Windows chưa có runner/adapters hoàn chỉnh; bản bàn giao không phải công bố đã hỗ trợ Windows.
 
 Bỏ dòng “Đang online / Chưa kết nối” trong header hội thoại và bỏ `online_peers` khỏi status engine. Việc có một handshake/control socket trong RAM không phải cơ chế presence. Vẫn giữ lý do `offline` trên message không được phản hồi trong 30 giây và lỗi room sau 40 giây, cùng Retry. Flutter analyze + toàn bộ 59 tests qua; Go race cho engine/savedpeer/fcmpush và các bài Saved/Chat/FCM/profile/rendezvous qua.
+
+## Hoàn thiện hỗ trợ Windows, Cloudflare Workers FCM và CI Release — 30/11/2026
+
+- Triển khai đầy đủ nền tảng Windows (`new-app/app/windows/`, `new-app/bridge/*_windows.go`, `new-app/native/ble-winrt/`, `new-app/native/remote-control/windows_input.h`):
+  - C ABI `croc_engine.dll` và `croc_ble_winrt.dll` được đóng gói tự động qua CMake và `new-app/scripts/build-windows.ps1` / `install-windows.ps1` / Inno Setup (`croc-windows.iss`).
+  - Bảo vệ khóa thiết bị bằng Windows DPAPI (`keyring_windows.go`); multicast IPv4 trên Windows dùng `IP_MULTICAST_IF` theo từng adapter thực (`multicast_windows.go`).
+  - BLE GATT advertising/scanning và Wi-Fi Direct Legacy AP qua C++/WinRT (`croc_ble_winrt.cpp`, `croc_wfd_winrt.cpp`) kết hợp tham gia nhóm WPA2-PSK qua `wlanapi.dll` (`wifi_direct_windows.go`).
+  - Streaming màn hình Windows dùng DXGI Desktop Duplication + Media Foundation H.264 encoder/decoder; điều khiển từ xa dùng Win32 `SendInput` (`windows_input.h`), tự động nhả toàn bộ phím/chuột đang giữ khi cửa sổ mất focus (`WM_KILLFOCUS` / `WA_INACTIVE`) hoặc kết thúc phiên.
+- Bổ sung backend đẩy FCM qua Cloudflare Workers (`new-app/workers/fcm-push/`) và hỗ trợ `push_endpoint` trong client, cùng GitHub Actions workflow (`.github/workflows/release.yml`) tự động build release cho cả Windows, Linux và Android.

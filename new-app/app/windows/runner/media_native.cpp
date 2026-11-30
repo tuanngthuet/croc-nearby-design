@@ -159,6 +159,7 @@ struct CrocWindowsMediaNative::Impl {
   void (*stop_media)(uint64_t) = nullptr;
 
   CrocWindowsInput input;
+  std::mutex input_mu;
   std::atomic<bool> running{false};
   std::atomic<bool> input_polling{false};
   std::atomic<uint64_t> input_frames{0};
@@ -232,13 +233,17 @@ struct CrocWindowsMediaNative::Impl {
           if (st) free_string(st);
           if (!active) {
             if (injected) {
+              std::lock_guard<std::mutex> lock(input_mu);
               input.release();
               injected = false;
             }
           } else {
             char* raw = poll_input(handle);
             if (raw) {
-              input.injectJson(raw);
+              {
+                std::lock_guard<std::mutex> lock(input_mu);
+                input.injectJson(raw);
+              }
               injected = true;
               free_string(raw);
             }
@@ -246,20 +251,32 @@ struct CrocWindowsMediaNative::Impl {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
       }
-      if (injected) input.release();
+      if (injected) {
+        std::lock_guard<std::mutex> lock(input_mu);
+        input.release();
+      }
     });
   }
 
   void StopInputThread() {
     input_polling.store(false);
     if (input_thread.joinable()) input_thread.join();
+    std::lock_guard<std::mutex> lock(input_mu);
+    input.release();
+  }
+
+  void ReleaseHeldInput() {
+    std::lock_guard<std::mutex> lock(input_mu);
     input.release();
   }
 
   void Stop() {
     running.store(false);
-    input.release();
-    input.enabled = false;
+    {
+      std::lock_guard<std::mutex> lock(input_mu);
+      input.release();
+      input.enabled = false;
+    }
     if (media_thread.joinable()) media_thread.join();
     if (texture_id >= 0 && registrar) {
       registrar->UnregisterTexture(texture_id);
@@ -715,6 +732,8 @@ CrocWindowsMediaNative::~CrocWindowsMediaNative() = default;
 
 void CrocWindowsMediaNative::Stop() { impl_->Stop(); }
 
+void CrocWindowsMediaNative::ReleaseInput() { impl_->ReleaseHeldInput(); }
+
 bool CrocWindowsMediaNative::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>& result) {
@@ -736,7 +755,12 @@ bool CrocWindowsMediaNative::HandleMethodCall(
   if (method == "remoteControlEnable") {
     const auto* on = std::get_if<bool>(call.arguments());
     std::string err;
-    if (impl_->input.allow(on != nullptr && *on, err)) {
+    bool ok = false;
+    {
+      std::lock_guard<std::mutex> lock(impl_->input_mu);
+      ok = impl_->input.allow(on != nullptr && *on, err);
+    }
+    if (ok) {
       if (on && *on) impl_->StartInputThread();
       result->Success();
     } else {

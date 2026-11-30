@@ -1,6 +1,6 @@
-# Croc trên Linux và Android
+# Croc trên Windows, Linux và Android
 
-Ba chức năng chính của app là **CrocDrop**, **Croc** và **Streaming**. CrocDrop tự bật tìm kiếm khi mở, dùng UDP/BLE để tìm thiết bị gần. Chọn nội dung rồi chọn thiết bị, hoặc kéo tệp trực tiếp lên thẻ thiết bị để gửi. Các thẻ có phản hồi hover, ánh sáng theo vị trí chuột và độ nâng nhẹ. Bố cục chuyển sang một cột ở cửa sổ hẹp và tôn trọng tùy chọn giảm chuyển động của hệ thống. Croc chứa gửi và nhận bằng mã. Streaming đã có phiên UDP LAN và capture/codec/render native cho Linux/Android; trạng thái nghiệm thu phần cứng được cập nhật trong [IMPLEMENTATION_STATUS.md](../../docs/IMPLEMENTATION_STATUS.md). Tác vụ, Lịch sử và Cài đặt nằm ở các nút tiện ích phía trên.
+Ba chức năng chính của app là **CrocDrop**, **Croc** và **Streaming**. CrocDrop tự bật tìm kiếm khi mở, dùng UDP/BLE để tìm thiết bị gần. Chọn nội dung rồi chọn thiết bị, hoặc kéo tệp trực tiếp lên thẻ thiết bị để gửi. Các thẻ có phản hồi hover, ánh sáng theo vị trí chuột và độ nâng nhẹ. Bố cục chuyển sang một cột ở cửa sổ hẹp và tôn trọng tùy chọn giảm chuyển động của hệ thống. Croc chứa gửi và nhận bằng mã. Streaming đã có phiên UDP LAN và capture/codec/render native cho Windows, Linux và Android; trạng thái nghiệm thu phần cứng được cập nhật trong [IMPLEMENTATION_STATUS.md](../../docs/IMPLEMENTATION_STATUS.md). Tác vụ, Lịch sử và Cài đặt nằm ở các nút tiện ích phía trên.
 
 
 Màn hình gửi và nhận bằng mã sử dụng croc engine đi kèm qua C ABI. App có kéo thả, trình chọn tệp/thư mục và gửi văn bản. Mã có thể sao chép hoặc chia sẻ qua QR. Người nhận chọn thư mục đích rồi xác nhận yêu cầu. Trang Tác vụ hiển thị trạng thái, tiến độ, hủy và thử lại. Lịch sử lưu thông tin về thời gian, hướng, kết quả, số byte và thư mục của lượt nhận thành công. Có thể mở thư mục đã nhận từ lịch sử sau khi khởi động lại app.
@@ -14,7 +14,14 @@ new-app/scripts/build-linux.sh
 new-app/app/build/linux/x64/release/bundle/croc_nearby_app
 ```
 
-Giữ nguyên các thư mục `data/` và `lib/` của bundle khi di chuyển executable. Có thể đặt biến `CROC_ENGINE_LIBRARY` tới thư viện đã build để chạy Flutter trong môi trường phát triển.
+Trên Windows (cần Go 1.27+, MinGW-w64 GCC cho CGo, Visual Studio 2022 Desktop development with C++ và Flutter SDK):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File new-app/scripts/build-windows.ps1
+powershell -ExecutionPolicy Bypass -File new-app/scripts/install-windows.ps1 -AddFirewallRule
+```
+
+Giữ nguyên các thư mục `data/` và `lib/` (hoặc các tệp `.dll` trên Windows) của bundle khi di chuyển executable. Có thể đặt biến `CROC_ENGINE_LIBRARY` tới thư viện đã build để chạy Flutter trong môi trường phát triển.
 
 ## Trạng thái kiểm thử
 
@@ -88,7 +95,7 @@ Android dùng SAF để chọn tệp/thư mục, nhận vào vùng riêng của 
 
 Trong **Streaming**, chọn peer có khả năng media và đang cùng LAN. Hai bên xác minh SAS, bên xem chấp nhận phiên; bên chia sẻ cấp quyền màn hình của hệ điều hành. Video H.264 720p/30 dùng croc QUIC DATAGRAM có pin TLS và session binding; không có media qua TCP relay, âm thanh hoặc điều khiển đầu vào. Cần các codec GStreamer x264/h264parse/libav trên Linux. Wayland dùng ScreenCast portal/PipeWire, X11 dùng ximagesrc sau hộp đồng ý.
 
-Windows được hoãn theo phạm vi hiện tại. Android↔Android chưa nghiệm thu. Xem tài liệu trạng thái để phân biệt chức năng đã qua máy thật và các tiêu chí Phase 2 còn phải đo.
+Trên Windows, danh tính thiết bị được bảo vệ bằng DPAPI (`keyring_windows.go`), BLE/Wi-Fi Direct dùng `croc_ble_winrt.dll` + Native WLAN API, và chia sẻ màn hình dùng DXGI Desktop Duplication + Media Foundation H.264 + Win32 `SendInput`. Xem tài liệu trạng thái để phân biệt chức năng đã qua máy thật và các tiêu chí còn phải đo.
 
 ### Kiểm thử trên máy Android đang cắm USB
 

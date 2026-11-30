@@ -25,6 +25,13 @@ std::string KnownFolderUtf8(REFKNOWNFOLDERID folder_id) {
 }
 
 std::string ComputerNameUtf8() {
+  wchar_t dns_buffer[256] = {};
+  DWORD dns_size = 255;
+  if (::GetComputerNameExW(ComputerNamePhysicalDnsHostname, dns_buffer,
+                           &dns_size) &&
+      dns_size > 0) {
+    return Utf8FromUtf16(dns_buffer);
+  }
   wchar_t buffer[MAX_COMPUTERNAME_LENGTH + 1];
   DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
   if (!::GetComputerNameW(buffer, &size) || size == 0) {
@@ -203,6 +210,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+    case WM_KILLFOCUS:
+      if (media_native_) {
+        media_native_->ReleaseInput();
+      }
+      break;
+    case WM_ACTIVATE:
+      if (LOWORD(wparam) == WA_INACTIVE && media_native_) {
+        media_native_->ReleaseInput();
+      }
       break;
   }
 

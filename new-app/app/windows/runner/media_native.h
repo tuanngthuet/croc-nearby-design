@@ -19,6 +19,7 @@ class CrocWindowsMediaNative {
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>& result);
 
   void Stop();
+  void ReleaseInput();
 
  private:
   struct Impl;
