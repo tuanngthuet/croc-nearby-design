@@ -88,7 +88,7 @@ Thay đổi framing Croc được viết riêng theo API ATT/BlueZ/Android, khô
 - Lượt reconnect Linux-init 12:54 bị gián đoạn do điện thoại khóa màn hình/USB rút và không xác nhận lời mời trong hạn. Ghi nhận timeout, không tính là pass.
 - Đã gọi gửi 16 MiB qua C ABI, nhưng UI history cũ cùng tên không đủ bằng chứng riêng cho lượt mới. Cần tệp basename mới và quan sát tiến trình/kết quả hoặc checksum độc lập; chưa dùng history này để kết luận payload mới pass.
 
-Log máy cục bộ nằm trong `new-app/test-results/mtu-*`. Không coi các lần connect trước bản MTU là kết quả kiểm thử của thay đổi mới.
+Log máy cục bộ nằm trong `test-results/mtu-*`. Không coi các lần connect trước bản MTU là kết quả kiểm thử của thay đổi mới.
 
 - Sau khi cắm lại USB, Linux-init 13:02/13:07 lại vào được phiên Wi-Fi Direct với cờ một bên khởi tạo. Lượt GUI Linux chọn `croc-mtu-role-20261128.bin` bằng file picker, bấm Gửi: timeout trước khi có tiến trình nhận. Đây là FAIL payload, không được tính từ lịch sử cũ. Kiểm tra socket thấy SYN-SENT ở một lượt và heartbeat có dữ liệu chưa ACK; TCP probe riêng có lượt kết nối được nhanh. Có dấu hiệu lỗi đường radio/IP gián đoạn, chưa đủ căn cứ quy mọi lỗi về TLS hay MTU.
 - Phát hiện foreground transfer service thiếu CPU/Wi-Fi lock (trước đó chỉ media giữ Wi-Fi). Đã bổ sung và sẽ ghi riêng kết quả kiểm chứng bản này. Linux P2P interface báo power management on; thử chỉnh trên interface phiên đã kết thúc bị “No such device”, nên không có cài đặt nguồn Linux nào được đổi.
@@ -101,4 +101,4 @@ Log máy cục bộ nằm trong `new-app/test-results/mtu-*`. Không coi các l�
 - Framing MTU và lifecycle resource locks đã có kiểm tra; hiệu quả ổn định radio của locks chưa được chứng minh. Còn lỗi tạo nhóm P2P, đường IP/heartbeat và gửi tệp mới như mô tả trên. Không tuyên bố đã hoàn tất tối ưu hay nghiệm thu release ổn định.
 - Bước tiếp theo đáng ưu tiên từ khảo sát là đo ACK/retransmit theo interface và thử backend Android autonomous GO → Linux station join bằng SSID/PSK qua kênh đã xác thực, có kiểm tra concurrency và khôi phục Wi-Fi. Đây là thay đổi backend riêng; chưa nhập vào bản vừa cài. Notification và gộp bản tin là các bước tối ưu tiếp theo, không thay cho sửa lỗi IP/radio.
 
-Artefact: `new-app/test-results/croc-linux-x64.tar.gz`, APK release trong `new-app/app/build/app/outputs/flutter-apk/`; checksum trong `new-app/test-results/final-artifacts.sha256`. Bản Linux đang chạy chỉ có một process, phiên P2P kiểm thử đã dọn.
+Artefact: `test-results/croc-linux-x64.tar.gz`, APK release trong `app/build/app/outputs/flutter-apk/`; checksum trong `test-results/final-artifacts.sha256`. Bản Linux đang chạy chỉ có một process, phiên P2P kiểm thử đã dọn.

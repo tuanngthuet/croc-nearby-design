@@ -1,34 +1,34 @@
-new-app/app/build/
-new-app/app/.dart_tool/
-new-app/app/.flutter-plugins-dependencies
-new-app/app/.idea/
-new-app/app/**/*.iml
-new-app/app/linux/flutter/ephemeral/
-new-app/app/android/local.properties
-new-app/app/android/.gradle/
-new-app/app/android/app/src/main/jniLibs/
-new-app/app/android/app/.cxx/
+app/build/
+app/.dart_tool/
+app/.flutter-plugins-dependencies
+app/.idea/
+app/**/*.iml
+app/linux/flutter/ephemeral/
+app/android/local.properties
+app/android/.gradle/
+app/android/app/src/main/jniLibs/
+app/android/app/.cxx/
 __pycache__/
 *.test
-new-app/test-results/
-new-app/tests/croc-compat
+test-results/
+tests/croc-compat
 
-new-app/app/android/app/google-services.json
+app/android/app/google-services.json
 /.env
-new-app/bridge/firebase-config.json
-new-app/plugins/**/.dart_tool/
-new-app/plugins/**/build/
+bridge/firebase-config.json
+plugins/**/.dart_tool/
+plugins/**/build/
 
 /firebase-debug.log
 
 # Local configuration and Windows build products.
 /.env.*
 !/.env.example
-new-app/app/windows/flutter/ephemeral/
-new-app/app/windows/**/.vs/
-new-app/bridge/*.dll
-new-app/bridge/*.lib
-new-app/bridge/*.exp
+app/windows/flutter/ephemeral/
+app/windows/**/.vs/
+bridge/*.dll
+bridge/*.lib
+bridge/*.exp
 
 # Local release artifacts and signing material.
 /release-artifacts/

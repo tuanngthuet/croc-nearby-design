@@ -6,11 +6,11 @@ Cập nhật: 29/11/2026. Đây là yêu cầu triển khai tiếp theo, không 
 
 Đọc tài liệu này trước, sau đó đọc các mục **cuối** của [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [BLE_WIFI_DIRECT_AUDIT.md](BLE_WIFI_DIRECT_AUDIT.md) và code tương ứng. Các mục cũ trong status, app README và `croc-engine/CROC_CHANGES.md` ghi lại quá trình thử nghiệm: có mô tả Bluetooth Classic, relay policy, delivery receipt hoặc thương lượng P2P đã bị thay thế. Không triển khai lại theo những đoạn lịch sử đó.
 
-Cây app cần làm là `new-app/`, không phải `FlCroc-main/` (bản tham khảo cũ). Sửa trực tiếp clone `new-app/croc-engine`; không thêm một bản Croc độc lập khác. `new-app/croc-engine/AGENTS.md` chứa cả workflow upstream; repository ứng dụng nằm ở thư mục gốc.
+Cây app cần làm là `app/`; cây tham khảo FlCroc cũ đã được loại bỏ. Sửa trực tiếp clone `croc-engine`; không thêm một bản Croc độc lập khác. `croc-engine/AGENTS.md` chứa cả workflow upstream; repository ứng dụng nằm ở thư mục gốc.
 
 | Phần | Mã cần đọc |
 | --- | --- |
-| UI và FFI | `new-app/app/lib/{main,engine,transfers,platform_files}.dart`, `new-app/bridge/` |
+| UI và FFI | `app/lib/{main,engine,transfers,platform_files}.dart`, `bridge/` |
 | LAN, phiên thiết bị, BLE nâng băng thông | `croc-engine/src/discovery/`, `internal/nearby/`, `src/engine/nearby*.go` |
 | Ví dụ nền tảng Linux | `bridge/{bluetooth_linux,wifi_direct_linux,wifi_station_linux,keyring_linux}.go`, `native/bluez/`, `app/linux/runner/` |
 | Ví dụ Android | `app/android/app/src/main/kotlin/com/tuanngthuet/croc_nearby_app/{BluetoothPlatform,WifiDirectPlatform,WifiDirectCredentials}.kt` |
@@ -18,7 +18,7 @@ Cây app cần làm là `new-app/`, không phải `FlCroc-main/` (bản tham kh�
 | Chat và thiết bị đã lưu | `src/croc/saved_peer.go`, `src/engine/{chat,saved_devices,saved_rendezvous,saved_lan}.go`, `src/savedpeer/`, `src/savedkey/` |
 | FCM | `src/fcmpush/`, `native/fcm-receiver/`, `bridge/{firebase,saved_devices}.go`, `app/lib/saved_push.dart` |
 
-Các đường dẫn không bắt đầu bằng `new-app/` trong bảng thuộc `new-app/croc-engine/`, trừ ví dụ nền tảng được ghi rõ.
+Các đường dẫn không bắt đầu bằng `` trong bảng thuộc `croc-engine/`, trừ ví dụ nền tảng được ghi rõ.
 
 ## Ranh giới kiến trúc bắt buộc
 
@@ -31,7 +31,7 @@ Các đường dẫn không bắt đầu bằng `new-app/` trong bảng thuộc 
 
 ## 1. Hoàn thiện nền Windows và bản build
 
-Hiện **chưa có** `new-app/app/windows/`. `bridge/bluetooth_other.go` và `wifi_direct_other.go` đang trả unavailable; `keyring_other.go` không có keyring native. `lib/engine.dart` vẫn mặc định đường dẫn `.so` cho desktop. Chỉ cross-compile được package Go không có nghĩa app Windows đã chạy.
+Hiện **chưa có** `app/windows/`. `bridge/bluetooth_other.go` và `wifi_direct_other.go` đang trả unavailable; `keyring_other.go` không có keyring native. `lib/engine.dart` vẫn mặc định đường dẫn `.so` cho desktop. Chỉ cross-compile được package Go không có nghĩa app Windows đã chạy.
 
 Yêu cầu:
 
@@ -48,8 +48,8 @@ Các lệnh sau là hướng dẫn **sau khi đã viết runner/adapters**, khô
 ```powershell
 # Từ thư mục gốc repo
 flutter doctor -v
-python new-app/scripts/embed-firebase.py
-Push-Location new-app/bridge
+python scripts/embed-firebase.py
+Push-Location bridge
 $env:CGO_ENABLED = '1'
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
@@ -57,7 +57,7 @@ $env:CC = 'x86_64-w64-mingw32-gcc' # Hoặc compiler CGo Windows đã kiểm ch�
 New-Item -ItemType Directory -Force ../app/build/croc-engine | Out-Null
 go build -trimpath -buildmode=c-shared -o ../app/build/croc-engine/croc_engine.dll .
 Pop-Location
-Push-Location new-app/app
+Push-Location app
 flutter pub get
 # Chỉ chạy lần đầu khi thêm runner, kiểm tra diff trước khi giữ file được tạo.
 flutter create --platforms=windows .

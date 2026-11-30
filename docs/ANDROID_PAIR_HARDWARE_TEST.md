@@ -37,8 +37,8 @@ Lần làm sạch OS duy nhất sau timeout: tắt/bật Wi-Fi của hai điện
 
 ## Bằng chứng
 
-- `new-app/test-results/two-android/validated-results.json`: sáu lượt file, đường dẫn output riêng và SHA-256.
-- `new-app/test-results/two-android/folder-sha.json`: bài thư mục, bao gồm lượt fixture thiếu thư mục rỗng và lượt đầy đủ đã qua.
+- `test-results/two-android/validated-results.json`: sáu lượt file, đường dẫn output riêng và SHA-256.
+- `test-results/two-android/folder-sha.json`: bài thư mục, bao gồm lượt fixture thiếu thư mục rỗng và lượt đầy đủ đã qua.
 - `single-init-clean-confirm.log`, `reverse-init-confirm.log`, `restart-confirm.log`: cả hai composer connected.
 - `oppo-before-api-fix.log`, `redmi-before-api-fix.log`, `*-dual-connect.log`: các lỗi trước sửa.
 - `oppo-final-native.log`, `redmi-final-native.log`: trace native của bài thử; một số giai đoạn thu riêng theo PID để không lẫn APK cũ.
@@ -61,7 +61,7 @@ Sau kiểm thử, đã ngắt phiên P2P bằng UI và quan sát cả hai OS v�
 
 ## Cập nhật luồng nhận sau bài kiểm thử cặp máy
 
-Bản mới yêu cầu thư mục lúc có file offer thay vì lúc mở app. Kiểm thử bổ sung dùng fixture mới riêng trên Redmi để không xóa lựa chọn của app chính: không có picker trước file offer, hủy từ chối lượt nhận, chọn một lần rồi nhận lại không hỏi; 2 output checksum đúng. Chi tiết hiện hành ở phần đầu `IMPLEMENTATION_STATUS.md` và `new-app/test-results/offer-folder/`. App fixture được gỡ sau bài thử; các file nhận thử trong Download/000-croc-offer-folder được giữ để đối chiếu.
+Bản mới yêu cầu thư mục lúc có file offer thay vì lúc mở app. Kiểm thử bổ sung dùng fixture mới riêng trên Redmi để không xóa lựa chọn của app chính: không có picker trước file offer, hủy từ chối lượt nhận, chọn một lần rồi nhận lại không hỏi; 2 output checksum đúng. Chi tiết hiện hành ở phần đầu `IMPLEMENTATION_STATUS.md` và `test-results/offer-folder/`. App fixture được gỡ sau bài thử; các file nhận thử trong Download/000-croc-offer-folder được giữ để đối chiếu.
 
 ## Đổi protocol file sang Croc gốc — 28/11/2026
 

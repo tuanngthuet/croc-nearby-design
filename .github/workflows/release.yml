@@ -50,7 +50,7 @@ jobs:
           number = major * 1000000 + minor * 1000 + patch
           if not 0 < number <= 2100000000:
               raise SystemExit('Android versionCode is out of range')
-          path = Path('new-app/app/pubspec.yaml')
+          path = Path('app/pubspec.yaml')
           path.write_text(re.sub(r'^version: .+$', f'version: {tag[1:]}+{number}', path.read_text(), flags=re.M))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'tag={tag}\nversion={tag[1:]}\n')
@@ -60,7 +60,7 @@ jobs:
           fi
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add new-app/app/pubspec.yaml
+          git add app/pubspec.yaml
           if ! git diff --cached --quiet; then
             git commit -m "chore(release): prepare $RELEASE_TAG"
             git push origin HEAD:main
@@ -82,9 +82,9 @@ jobs:
         with:
           go-version: '1.27.3'
           cache-dependency-path: |
-            new-app/bridge/go.sum
-            new-app/croc-engine/go.sum
-            new-app/native/bluez/go.sum
+            bridge/go.sum
+            croc-engine/go.sum
+            native/bluez/go.sum
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -125,18 +125,18 @@ jobs:
         run: |
           $mingw = @('C:\msys64\mingw64\bin', 'C:\ProgramData\mingw64\mingw64\bin') | Where-Object { Test-Path "$_\x86_64-w64-mingw32-gcc.exe" } | Select-Object -First 1
           if ($mingw) { $env:PATH = "$mingw;$env:PATH" }
-          powershell -ExecutionPolicy Bypass -File new-app/scripts/build-windows.ps1 -Mode release
+          powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -Mode release
 
       - name: Package Windows Installer (.exe) and Portable (.zip)
         shell: pwsh
         run: |
           $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
           $ver = $tag -replace '^v', ''
-          $stage = "$PWD\new-app\app\build\windows-release-stage\croc-windows-x64"
+          $stage = "$PWD\app\build\windows-release-stage\croc-windows-x64"
           $outDir = "$PWD\release-artifacts"
           New-Item -ItemType Directory -Force $stage, $outDir | Out-Null
 
-          $src = "$PWD\new-app\app\build\windows\x64\runner\Release"
+          $src = "$PWD\app\build\windows\x64\runner\Release"
           Get-ChildItem -Path $src | Where-Object { $_.PSIsContainer -or ($_.Extension -in @('.exe', '.dll')) } | ForEach-Object {
             if ($_.PSIsContainer) {
               Copy-Item -Recurse -Force $_.FullName (Join-Path $stage $_.Name)
@@ -170,7 +170,7 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           }
-          & $iscc "/DMyAppVersion=$ver" "/DSourceDir=$stage" "/O$outDir" new-app/scripts/croc-windows.iss
+          & $iscc "/DMyAppVersion=$ver" "/DSourceDir=$stage" "/O$outDir" scripts/croc-windows.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v4
@@ -209,9 +209,9 @@ jobs:
         with:
           go-version: '1.27.3'
           cache-dependency-path: |
-            new-app/bridge/go.sum
-            new-app/croc-engine/go.sum
-            new-app/native/bluez/go.sum
+            bridge/go.sum
+            croc-engine/go.sum
+            native/bluez/go.sum
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -243,26 +243,26 @@ jobs:
 
       - name: Verify Flutter and core tests
         run: |
-          (cd new-app/app && flutter test && flutter analyze)
-          (cd new-app/croc-engine && CGO_ENABLED=1 CC=clang go test -race ./src/discovery ./src/engine -count=1)
-          python3 new-app/scripts/test-install-linux.py
+          (cd app && flutter test && flutter analyze)
+          (cd croc-engine && CGO_ENABLED=1 CC=clang go test -race ./src/discovery ./src/engine -count=1)
+          python3 scripts/test-install-linux.py
 
       - name: Build Linux Release Bundle with desktop and codec runtime
         env:
           CROC_BUNDLE_RUNTIME: '1'
-        run: bash new-app/scripts/build-linux.sh
+        run: bash scripts/build-linux.sh
 
       - name: Verify portable codecs without host GTK or GStreamer
         run: |
           docker run --rm --network none \
-            -v "$PWD/new-app/app/build/linux/x64/release/bundle:/opt/croc:ro" \
+            -v "$PWD/app/build/linux/x64/release/bundle:/opt/croc:ro" \
             ubuntu:22.04 bash /opt/croc/run-croc --check-runtime
 
       - name: Package Linux Release (.tar.gz)
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}"
           mkdir -p release-artifacts
-          tar -C new-app/app/build/linux/x64/release -czf "release-artifacts/croc-linux-x64-${TAG}.tar.gz" bundle
+          tar -C app/build/linux/x64/release -czf "release-artifacts/croc-linux-x64-${TAG}.tar.gz" bundle
 
       - uses: actions/upload-artifact@v4
         with:
@@ -289,9 +289,9 @@ jobs:
         with:
           go-version: '1.27.3'
           cache-dependency-path: |
-            new-app/bridge/go.sum
-            new-app/croc-engine/go.sum
-            new-app/native/bluez/go.sum
+            bridge/go.sum
+            croc-engine/go.sum
+            native/bluez/go.sum
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -343,15 +343,15 @@ jobs:
           CROC_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           CROC_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          CROC_BUILD_MODE=release bash new-app/scripts/build-android.sh
+          CROC_BUILD_MODE=release bash scripts/build-android.sh
           mkdir -p release-artifacts
-          python3 new-app/scripts/verify-android-release.py new-app/app/build/app/outputs/flutter-apk/app-release.apk --version "${{ needs.prepare.outputs.version }}" --certificate-out release-artifacts/ANDROID_SIGNING_CERT.txt
+          python3 scripts/verify-android-release.py app/build/app/outputs/flutter-apk/app-release.apk --version "${{ needs.prepare.outputs.version }}" --certificate-out release-artifacts/ANDROID_SIGNING_CERT.txt
 
       - name: Collect Android APK
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}"
           mkdir -p release-artifacts
-          cp new-app/app/build/app/outputs/flutter-apk/app-release.apk "release-artifacts/croc-android-arm64-${TAG}.apk"
+          cp app/build/app/outputs/flutter-apk/app-release.apk "release-artifacts/croc-android-arm64-${TAG}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
