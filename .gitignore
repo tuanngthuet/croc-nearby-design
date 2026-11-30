@@ -29,3 +29,8 @@ new-app/app/windows/**/.vs/
 new-app/bridge/*.dll
 new-app/bridge/*.lib
 new-app/bridge/*.exp
+
+# Local release artifacts and signing material.
+/release-artifacts/
+*.p12
+*.pfx

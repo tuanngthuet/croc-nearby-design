@@ -165,6 +165,7 @@ class Transfers extends ChangeNotifier {
   String? engineError;
   bool nearbyActive = false;
   bool nearbyChanging = false;
+  bool discoveryRefreshing = false;
   String? nearbyCredentialMode;
   String? wifiDirectStatus;
   String? wifiDirectHostStatus;
@@ -326,6 +327,26 @@ class Transfers extends ChangeNotifier {
       unawaited(refreshRadioRequirements());
     } finally {
       nearbyChanging = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> refreshNearby() async {
+    if (!ready ||
+        nearbyChanging ||
+        discoveryRefreshing ||
+        busy ||
+        connection != null) {
+      return;
+    }
+    discoveryRefreshing = true;
+    notifyListeners();
+    try {
+      if (nearbyActive) await setNearby(false);
+      await setNearby(true);
+      await refreshRadioRequirements();
+    } finally {
+      discoveryRefreshing = false;
       if (!_disposed) notifyListeners();
     }
   }

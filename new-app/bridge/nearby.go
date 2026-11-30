@@ -157,7 +157,14 @@ func CrocEngineNearbyStart(handle C.uint64_t, input *C.char) *C.char {
 	if supportsWiFiDirect(wifiDirect) {
 		capabilities |= discovery.CapWiFiDirect
 	}
+	deviceID, err := r.engine.NearbyDeviceID()
+	if err != nil {
+		return nearbyError("nearby_unavailable", err.Error())
+	}
 	service := discovery.NewService(cfg.Name, 0, capabilities)
+	if err := service.SetDeviceID(deviceID); err != nil {
+		return nearbyError("nearby_unavailable", err.Error())
+	}
 	configureDiscovery(service)
 	address, err := r.engine.ListenNearby(engine.NearbyListenerConfig{
 		Address: "0.0.0.0:0", Name: cfg.Name, Token: service.DiscoveryToken(), Destination: cfg.Destination, Relay: cfg.Relay, UniqueReceiveDirectory: runtime.GOOS == "android", SelectReceiveDirectory: true, CrocDirect: true, PairingRequired: true,

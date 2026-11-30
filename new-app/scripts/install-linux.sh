@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 app_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-bundle="$app_root/app/build/linux/x64/release/bundle"
+bundle="${CROC_BUNDLE_DIR:-$app_root/app/build/linux/x64/release/bundle}"
 destination="${CROC_INSTALL_DIR:-$HOME/.local/share/croc-nearby/app}"
 test -x "$bundle/croc_nearby_app"
 test -f "$bundle/lib/libcroc_engine.so"

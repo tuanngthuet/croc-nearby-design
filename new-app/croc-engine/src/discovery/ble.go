@@ -13,12 +13,12 @@ const BLEAdvertisementSize = 10
 // A 128-bit Service Data AD structure costs 18 bytes, plus the 3-byte Flags
 // structure. This leaves ten bytes in a legacy 31-byte advertisement. Names
 // are optional scan-response data; discovery must not open a GATT connection.
-// The eight random bytes are a per-discovery correlation token, not a key or
+// The eight bytes are a correlation marker (stable for a device UUID), not a key or
 // proof of identity. Authentication still requires Croc PAKE.
 func EncodeBLEAdvertisement(token string, wifiDirect bool) ([]byte, error) {
 	raw, err := hex.DecodeString(token)
 	if err != nil || len(raw) != 8 {
-		return nil, errors.New("BLE discovery token must contain eight random bytes")
+		return nil, errors.New("BLE discovery token must contain eight bytes")
 	}
 	data := make([]byte, BLEAdvertisementSize)
 	data[0] = BLEAdvertisementVersion

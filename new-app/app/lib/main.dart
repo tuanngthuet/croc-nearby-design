@@ -251,8 +251,9 @@ class _HomeState extends State<Home> {
         onConnect: (token, method) =>
             _act(() async => transfers.connectNearby(token, method: method)),
         onRetryDiscovery: () {
-          _autoDiscoveryRequested = false;
-          _autoDiscover();
+          // The explicit refresh owns restart; auto-start must not race it.
+          _autoDiscoveryRequested = true;
+          _act(transfers.refreshNearby);
         },
       );
 

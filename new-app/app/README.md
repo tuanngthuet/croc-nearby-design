@@ -5,6 +5,8 @@ Ba chức năng chính của app là **CrocDrop**, **Croc** và **Streaming**. C
 
 Màn hình gửi và nhận bằng mã sử dụng croc engine đi kèm qua C ABI. App có kéo thả, trình chọn tệp/thư mục và gửi văn bản. Mã có thể sao chép hoặc chia sẻ qua QR. Người nhận chọn thư mục đích rồi xác nhận yêu cầu. Trang Tác vụ hiển thị trạng thái, tiến độ, hủy và thử lại. Lịch sử lưu thông tin về thời gian, hướng, kết quả, số byte và thư mục của lượt nhận thành công. Có thể mở thư mục đã nhận từ lịch sử sau khi khởi động lại app.
 
+CrocDrop dùng UUID ổn định từ danh tính đã lưu để nhận diện thiết bị. Bấm **Tìm lại thiết bị** khởi động lại discovery LAN/BLE; cùng thiết bị giữ nguyên ID sau reload, đổi tên hoặc mở lại app. UUID discovery không thay thế xác thực PAKE hay ID phiên kết nối.
+
 ## Gửi và nhận bằng mã trong Croc Chat
 
 Hai nút **Nhận file** và **Gửi file** nằm trên **Kết nối thiết bị**. Chọn tệp rồi nhấn Gửi để tạo mã ba từ; bên nhận nhập mã và chọn thư mục lưu ở lần nhận đầu tiên. Popup hiển thị tiến độ và xác nhận nhận tệp. Đóng popup giữ lượt truyền đang chạy; dùng **Xem lượt truyền bằng mã** để mở lại.
@@ -95,7 +97,7 @@ Harness `bridge/android_integration_linux_test.go` và `integration_test/wifi_di
 
 ## Android và streaming LAN
 
-Build bằng `new-app/scripts/build-android.sh` (arm64 mặc định, Android SDK/NDK 28.2.13676358). Đặt `CROC_BUILD_MODE=release` để tạo APK release dùng khóa debug cho triển khai cá nhân; chưa phải khóa phát hành Play Store. Script kiểm tra DT_NEEDED/SONAME để thư viện Go/JNI hoạt động sau khi rời máy build.
+Build bằng `new-app/scripts/build-android.sh` (arm64 mặc định, Android SDK/NDK 28.2.13676358). Đặt `CROC_BUILD_MODE=release` để tạo APK phát hành, yêu cầu cấu hình khóa ký release qua `CROC_ANDROID_KEYSTORE`, `CROC_ANDROID_STORE_PASSWORD`, `CROC_ANDROID_KEY_ALIAS`, `CROC_ANDROID_KEY_PASSWORD` hoặc `android/key.properties` (không đưa vào Git). Khi kiểm thử cục bộ với khóa debug, phải chọn rõ `CROC_ALLOW_DEBUG_SIGNING=1`; APK này không được dùng để phát hành. Script kiểm tra DT_NEEDED/SONAME để thư viện Go/JNI hoạt động sau khi rời máy build.
 
 Android dùng SAF để chọn tệp/thư mục, nhận vào vùng riêng của app và xuất qua nút **Xuất tệp đã nhận** trong lịch sử. Việc chọn nội dung tạo bản staging trên đĩa, nên cần đủ dung lượng cho bản sao. Danh tính được mã hóa bằng Android Keystore. Truyền nền dùng foreground service và thông báo dừng.
 
@@ -120,3 +122,13 @@ Cập nhật cả hai đầu để dùng `screen-quic-datagram-v2`. Máy gửi b
 Tham khảo [AirHand](https://github.com/sqlpxc/airhand) (MIT) cho encoder, flow và input; mọi transport vẫn trong Croc. Trạng thái kiểm thử phần cứng và giới hạn xem [IMPLEMENTATION_STATUS.md](../../docs/IMPLEMENTATION_STATUS.md).
 
 Khi điều khiển từ điện thoại, vùng video là touchpad: kéo một ngón rê con trỏ, tap một ngón click trái, tap hai ngón click phải, kéo hai ngón cuộn, pinch phóng hình xem 1–4×, giữ 450 ms rồi kéo để drag. Nút bàn phím mở IME của hệ điều hành và gửi trực tiếp từng lần nhập/sửa ký tự, gồm dấu tiếng Việt, emoji, Backspace và Enter. PC dùng bàn phím vật lý khi vùng video đang có focus. Tất cả thao tác vẫn đi qua reliable stream của Croc media connection.
+
+## Phát hành Android và Linux
+
+Chạy workflow **Prepare Release** với tag dạng `v1.0.2`. Workflow đóng dấu phiên bản app, dùng đúng commit để build, tạo tag có chú thích và draft release; Linux + Android là mặc định, Windows là tùy chọn. Chỉ xuất bản draft sau khi kiểm tra artifact, chữ ký APK và `SHA256SUMS.txt`.
+
+Android dùng một khóa release cố định trong GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Luôn giữ bản sao riêng của keystore và mật khẩu để ký các bản cập nhật. Không tạo lại khóa giữa các release. Bản debug đã cài có chữ ký khác nên không thể cập nhật đè bằng APK release; không tự gỡ app hoặc xóa dữ liệu để chuyển chữ ký.
+
+APK phát hành phải qua `verify-android-release.py`: đúng package/version, không debuggable, chữ ký hợp lệ và không dùng chứng thư debug, không nhúng private key service account Firebase. Chữ ký release không bảo đảm Play Protect sẽ không cảnh báo. Nếu bị cảnh báo, kiểm tra lý do và dùng hướng dẫn chính thức của Google: https://developers.google.com/android/play-protect/warning-dev-guidance . Không yêu cầu người dùng tắt Play Protect.
+
+Gói Linux chứa `run-croc`, `install.sh`, README về thư viện hệ thống và tiện ích Wi-Fi Direct. Installer cài vào tài khoản hiện tại, giữ bản cài trước và runtime media khi cập nhật.

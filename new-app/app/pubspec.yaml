@@ -1,7 +1,7 @@
 name: croc_nearby_app
 description: Croc Nearby desktop and mobile app
 publish_to: none
-version: 0.1.0+1
+version: 1.0.2+1000002
 environment:
   sdk: ^3.5.0
 dependencies:

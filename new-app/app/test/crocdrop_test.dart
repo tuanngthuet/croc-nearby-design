@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:async';
 import 'package:croc_nearby_app/crocdrop.dart';
 import 'package:croc_nearby_app/main.dart';
 import 'package:croc_nearby_app/transfers.dart';
@@ -12,12 +13,18 @@ class TestTransfers extends Transfers {
     peers = const [(token: 'peer-token', name: 'Test Linux', link: 'LAN')];
   }
   int discoveryStarts = 0;
+  final discoveryChanges = <bool>[];
+  Completer<void>? discoveryGate;
+  bool failDiscovery = false;
   @override
   void open() {}
   @override
   bool get ready => true;
   @override
   Future<void> setNearby(bool enabled) async {
+    discoveryChanges.add(enabled);
+    if (!enabled && discoveryGate != null) await discoveryGate!.future;
+    if (enabled && failDiscovery) throw StateError('discovery unavailable');
     nearbyActive = enabled;
     if (enabled) discoveryStarts++;
     notifyListeners();
@@ -39,6 +46,58 @@ void main() {
     transfers = TestTransfers(await SharedPreferences.getInstance());
   });
   tearDown(() => transfers.dispose());
+
+  testWidgets('reload restarts active discovery and blocks duplicate taps',
+      (tester) async {
+    transfers.nearbyActive = true;
+    transfers.discoveryGate = Completer<void>();
+    await tester.pumpWidget(MaterialApp(home: Home(transfers: transfers)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tìm lại thiết bị'));
+    await tester.pump();
+    expect(transfers.discoveryRefreshing, isTrue);
+    expect(transfers.discoveryChanges, [false]);
+    expect(
+        tester
+            .widget<IconButton>(find.byWidgetPredicate((widget) =>
+                widget is IconButton && widget.tooltip == 'Tìm lại thiết bị'))
+            .onPressed,
+        isNull);
+    await transfers.refreshNearby();
+    expect(transfers.discoveryChanges, [false]);
+    transfers.discoveryGate!.complete();
+    await tester.pumpAndSettle();
+    expect(transfers.discoveryChanges, [false, true]);
+    expect(transfers.discoveryStarts, 1);
+    expect(transfers.nearbyActive, isTrue);
+    expect(transfers.discoveryRefreshing, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('refresh preserves an accepted connection and active transfers',
+      () async {
+    transfers.nearbyActive = true;
+    transfers.connection = connected();
+    await transfers.refreshNearby();
+    expect(transfers.connection!['id'], 'connection-1');
+    expect(transfers.discoveryChanges, isEmpty);
+    transfers.connection = null;
+    transfers.job = TransferJob(TransferDirection.send, {}, 'tr', 'at');
+    await transfers.refreshNearby();
+    expect(transfers.discoveryChanges, isEmpty);
+  });
+
+  test('failed refresh releases its guard so it can be retried', () async {
+    transfers.nearbyActive = true;
+    transfers.failDiscovery = true;
+    await expectLater(transfers.refreshNearby(), throwsStateError);
+    expect(transfers.discoveryRefreshing, isFalse);
+    expect(transfers.nearbyActive, isFalse);
+    transfers.failDiscovery = false;
+    await transfers.refreshNearby();
+    expect(transfers.nearbyActive, isTrue);
+    expect(transfers.discoveryChanges, [false, true, true]);
+  });
 
   testWidgets(
       'LAN and BLE lists preserve the selected method for a shared peer',

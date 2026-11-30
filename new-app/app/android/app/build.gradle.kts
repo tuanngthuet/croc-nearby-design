@@ -1,10 +1,30 @@
 import groovy.json.JsonSlurper
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+
+// Release signing comes from CI Secrets or a private, ignored key.properties.
+val releaseKeys = Properties()
+val releaseKeyFile = rootProject.file("key.properties")
+if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use { releaseKeys.load(it) }
+fun signingValue(environment: String, property: String): String? =
+    System.getenv(environment)?.takeIf { it.isNotBlank() }
+        ?: releaseKeys.getProperty(property)?.takeIf { it.isNotBlank() }
+val releaseStore = signingValue("CROC_ANDROID_KEYSTORE", "storeFile")
+val releaseStorePassword = signingValue("CROC_ANDROID_STORE_PASSWORD", "storePassword")
+val releaseAlias = signingValue("CROC_ANDROID_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("CROC_ANDROID_KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning = listOf(releaseStore, releaseStorePassword, releaseAlias, releaseKeyPassword).all { it != null }
+val allowDebugSigning = System.getenv("CROC_ALLOW_DEBUG_SIGNING") == "1"
+if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) } &&
+    !hasReleaseSigning && !allowDebugSigning) {
+    throw GradleException("Release signing is required. Configure CROC_ANDROID_* signing variables or android/key.properties. For local testing only, explicitly set CROC_ALLOW_DEBUG_SIGNING=1.")
 }
 
 android {
@@ -43,11 +63,21 @@ android {
         externalNativeBuild { cmake { cppFlags += "-std=c++17"; abiFilters += listOf(System.getenv("CROC_ANDROID_ABI") ?: "arm64-v8a") } }
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseStore!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release")
+                else if (allowDebugSigning) signingConfigs.getByName("debug") else null
         }
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }

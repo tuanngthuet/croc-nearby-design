@@ -23,3 +23,10 @@ mkdir -p "$bundle/support/p2p-name"
 cp "$app_root/native/linux-p2p-name/helper.py" "$app_root/native/linux-p2p-name/"*.service "$app_root/native/linux-p2p-name/"*.conf "$bundle/support/p2p-name/"
 cp "$app_root/scripts/install-linux-p2p-helper.sh" "$bundle/setup-wifi-direct.sh"
 chmod +x "$bundle/setup-wifi-direct.sh"
+
+# Include a portable launcher and a user-local installer in release archives.
+cp "$app_root/scripts/run-croc.sh" "$bundle/run-croc"
+cp "$app_root/scripts/install-linux.sh" "$bundle/support/install-linux.sh"
+cp "$app_root/scripts/install-bundle-linux.sh" "$bundle/install.sh"
+cp "$app_root/RELEASE_LINUX.md" "$bundle/README.md"
+chmod +x "$bundle/run-croc" "$bundle/install.sh" "$bundle/support/install-linux.sh"

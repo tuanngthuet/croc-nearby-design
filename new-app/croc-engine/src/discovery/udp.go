@@ -40,6 +40,7 @@ const (
 // Announcement is the device-list metadata carried by Croc LAN multicast (<= 512 bytes).
 // It intentionally never contains share codes, session keys, or file names.
 type Announcement struct {
+	DeviceID        string         `json:"device_id,omitempty"`
 	ProtocolVersion int            `json:"v"`
 	DiscoveryToken  string         `json:"token"`
 	ControlPort     int            `json:"port"`
@@ -49,6 +50,7 @@ type Announcement struct {
 
 // PeerCandidate represents a discovered nearby device merged across UDP and BLE.
 type PeerCandidate struct {
+	DeviceID       string         `json:"device_id,omitempty"`
 	DiscoveryToken string         `json:"discovery_token"`
 	DisplayName    string         `json:"display_name"`
 	LANAddr        string         `json:"lan_addr,omitempty"`
@@ -67,6 +69,7 @@ type PeerCandidate struct {
 type Service struct {
 	mu             sync.Mutex
 	discoveryToken string
+	deviceID       string
 	displayName    string
 	controlPort    int
 	udpPort        int
@@ -272,7 +275,7 @@ func (s *Service) announcement() []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	payload, _ := json.Marshal(Announcement{ProtocolVersion: DiscoveryProtocolVer,
-		DiscoveryToken: s.discoveryToken, ControlPort: s.controlPort, Capabilities: s.caps, DisplayName: s.displayName})
+		DeviceID: s.deviceID, DiscoveryToken: s.discoveryToken, ControlPort: s.controlPort, Capabilities: s.caps, DisplayName: s.displayName})
 	if len(payload) > MaxAnnouncementBytes {
 		return nil
 	}
@@ -296,7 +299,8 @@ func (s *Service) handlePacket(srcIP net.IP, raw []byte, interfaces ...string) {
 	if ann.ProtocolVersion != DiscoveryProtocolVer ||
 		ann.DiscoveryToken == "" || len(ann.DiscoveryToken) > 128 ||
 		ann.DiscoveryToken == s.discoveryToken ||
-		ann.ControlPort <= 0 || ann.ControlPort > 65535 {
+		ann.ControlPort <= 0 || ann.ControlPort > 65535 ||
+		(ann.DeviceID != "" && (!validDeviceID(ann.DeviceID) || ann.DiscoveryToken != deviceToken(ann.DeviceID))) {
 		return
 	}
 
@@ -322,6 +326,7 @@ func (s *Service) handlePacket(srcIP net.IP, raw []byte, interfaces ...string) {
 			return
 		}
 		p = &PeerCandidate{
+			DeviceID:       ann.DeviceID,
 			DiscoveryToken: ann.DiscoveryToken,
 			DisplayName:    truncateUTF8(ann.DisplayName, 48),
 			LANAddr:        lanEndpoint,
@@ -334,6 +339,9 @@ func (s *Service) handlePacket(srcIP net.IP, raw []byte, interfaces ...string) {
 		return
 	}
 
+	if ann.DeviceID != "" {
+		p.DeviceID = ann.DeviceID
+	}
 	p.DisplayName = truncateUTF8(ann.DisplayName, 48)
 	p.LANAddr = lanEndpoint
 	p.InterfaceName = iface

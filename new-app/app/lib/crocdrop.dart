@@ -142,11 +142,19 @@ class _CrocDropViewState extends State<CrocDropView> {
                             else
                               IconButton(
                                   tooltip: 'Tìm lại thiết bị',
-                                  onPressed:
-                                      transfers.nearbyChanging || transfers.busy
-                                          ? null
-                                          : widget.onRetryDiscovery,
-                                  icon: const Icon(Icons.refresh_rounded)),
+                                  onPressed: !transfers.ready ||
+                                          transfers.nearbyChanging ||
+                                          transfers.discoveryRefreshing ||
+                                          transfers.busy
+                                      ? null
+                                      : widget.onRetryDiscovery,
+                                  icon: transfers.discoveryRefreshing
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2))
+                                      : const Icon(Icons.refresh_rounded)),
                           ]),
                           const SizedBox(height: 8),
                           Text(transfers.deviceName,
@@ -243,6 +251,7 @@ class _CrocDropViewState extends State<CrocDropView> {
                             style: const TextStyle(color: Color(0xff63717e)))),
                   for (final peer in peers)
                     ListTile(
+                        key: ValueKey('${method.name}:${peer.token}'),
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.devices_rounded,
                             color: Color(0xff3e5e78)),
